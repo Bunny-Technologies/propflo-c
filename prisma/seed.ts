@@ -250,13 +250,27 @@ async function main() {
   }
   console.log('Created 10 leads');
 
-  // Clean up previously seeded data
+  // Clean up previously seeded data (children first to satisfy FK constraints)
+  await prisma.pollVote.deleteMany({});
+  await prisma.pollOption.deleteMany({});
+  await prisma.poll.deleteMany({});
+  await prisma.eventRegistration.deleteMany({});
+  await prisma.event.deleteMany({});
+  await prisma.broadcastRead.deleteMany({});
+  await prisma.broadcastReply.deleteMany({});
+  await prisma.broadcast.deleteMany({});
+  await prisma.vehicle.deleteMany({});
+  await prisma.facilityBooking.deleteMany({});
+  await prisma.ticketComment.deleteMany({});
   await prisma.payment.deleteMany({});
   await prisma.paymentMilestone.deleteMany({});
+  await prisma.costSheet.deleteMany({});
+  await prisma.bookingDocument.deleteMany({});
   await prisma.booking.deleteMany({});
   await prisma.siteVisit.deleteMany({});
+  await prisma.billLineItem.deleteMany({});
   await prisma.maintenanceBill.deleteMany({});
-  await prisma.helpdeskTicket.deleteMany({ where: { ticketNumber: { startsWith: 'HD-2026-00' } } });
+  await prisma.helpdeskTicket.deleteMany({});
   await prisma.resident.deleteMany({ where: { projectId: sarovar.id } });
   console.log('Cleaned up prior core seed data');
 
@@ -981,6 +995,8 @@ async function main() {
   console.log('Created 5 DG fuel logs');
 
   // Employees (10)
+  await prisma.leaveRequest.deleteMany({});
+  await prisma.employeeAttendance.deleteMany({});
   await prisma.payrollRecord.deleteMany({});
   await prisma.employee.deleteMany({ where: { projectId: exotica.id } });
   const empDefs = [
@@ -1913,6 +1929,705 @@ async function main() {
   console.log(`Created ${recentBills.length * chargeHeads.length} bill line items`);
 
   console.log('FMS seed completed successfully!');
+
+  // ============================================================
+  // COMPREHENSIVE MISSING DATA SEED
+  // ============================================================
+
+  // Cleanup for new data (idempotent re-run)
+  await prisma.dPREntry.deleteMany({});
+  await prisma.dPRPhoto.deleteMany({});
+  await prisma.dailyProgressReport.deleteMany({});
+  await prisma.rABillItem.deleteMany({});
+  await prisma.rABill.deleteMany({});
+  await prisma.workOrder.deleteMany({});
+  await prisma.qualityInspection.deleteMany({});
+  await prisma.safetyIncident.deleteMany({});
+  await prisma.constructionTask.deleteMany({});
+  await prisma.contractor.deleteMany({});
+  await prisma.landOwner.deleteMany({});
+  await prisma.landParcel.deleteMany({});
+  await prisma.approvalApplication.deleteMany({});
+  await prisma.documentFile.deleteMany({});
+  await prisma.drawing.deleteMany({});
+  await prisma.bOQItem.deleteMany({});
+  await prisma.pRItem.deleteMany({});
+  await prisma.purchaseRequisition.deleteMany({});
+  await prisma.gRNItem.deleteMany({});
+  await prisma.goodsReceivedNote.deleteMany({});
+  await prisma.pOItem.deleteMany({});
+  await prisma.purchaseOrder.deleteMany({});
+  await prisma.materialIssue.deleteMany({});
+  await prisma.inventoryStock.deleteMany({});
+  await prisma.vendorInvoice.deleteMany({});
+  await prisma.material.deleteMany({});
+  await prisma.budget.deleteMany({});
+  await prisma.escrowTransaction.deleteMany({});
+  await prisma.cAMReconciliation.deleteMany({});
+  await prisma.shift.deleteMany({});
+  await prisma.employeeAttendance.deleteMany({});
+  await prisma.leaveRequest.deleteMany({});
+  await prisma.handoverChecklistItem.deleteMany({});
+  await prisma.handoverChecklist.deleteMany({});
+  await prisma.utilityConnection.deleteMany({});
+  await prisma.possessionLetter.deleteMany({});
+  await prisma.leaseInvoiceLineItem.deleteMany({});
+  await prisma.leaseInvoice.deleteMany({});
+  await prisma.fitOutDeposit.deleteMany({});
+  await prisma.lease.deleteMany({});
+  await prisma.tenantActivity.deleteMany({});
+  await prisma.tenant.deleteMany({});
+  await prisma.pollVote.deleteMany({});
+  await prisma.pollOption.deleteMany({});
+  await prisma.poll.deleteMany({});
+  await prisma.eventRegistration.deleteMany({});
+  await prisma.event.deleteMany({});
+  await prisma.broadcastRead.deleteMany({});
+  await prisma.broadcastReply.deleteMany({});
+  await prisma.broadcast.deleteMany({});
+  await prisma.channelPartner.deleteMany({});
+  await prisma.leadActivity.deleteMany({});
+  await prisma.notification.deleteMany({});
+  await prisma.auditLog.deleteMany({});
+  console.log('Cleaned up for comprehensive seed...');
+
+  const pmUser = users['venkat@sitashelters.com'];
+  const finUser = users['lakshmi@sitashelters.com'];
+  const engUser = users['naresh@sitashelters.com'];
+  const salesHead = users['srinivas@sitashelters.com'];
+  const storeUser = users['mahesh@sitashelters.com'];
+  const communityMgr = users['padma@sitashelters.com'];
+  const adminUser = users['rajesh@sitashelters.com'];
+
+  // --- LEGAL ---
+  const parcel1 = await prisma.landParcel.create({
+    data: {
+      projectId: exotica.id, surveyNumber: 'SY-142/A', extent: 5400, extentUnit: 'sqyds',
+      zoning: 'Residential', village: 'Tellapur', mandal: 'Sangareddy', district: 'Medchal',
+      state: 'Telangana', gpsLat: 17.4467, gpsLng: 78.2901,
+      landCost: BigInt(1200000000), stampDutyPaid: BigInt(72000000),
+      registrationDate: new Date('2023-06-15'),
+    },
+  });
+  await prisma.landOwner.createMany({
+    data: [
+      { landParcelId: parcel1.id, name: 'Venkata Rao Reddy', ownershipPercent: 60, phone: '+919848054321', pan: 'BVPPR1234A' },
+      { landParcelId: parcel1.id, name: 'Lakshmi Bai', ownershipPercent: 40, phone: '+919701098765', pan: 'CLPLB5678B' },
+    ],
+  });
+  const approvalTypes = [
+    { authority: 'GHMC', type: 'Building Permission', status: 'APPROVED' as const, submitted: '2023-08-01', approved: '2023-11-15', expiry: '2028-11-15' },
+    { authority: 'HMDA', type: 'Layout Approval', status: 'APPROVED' as const, submitted: '2023-07-01', approved: '2023-10-20', expiry: '2028-10-20' },
+    { authority: 'TS RERA', type: 'RERA Registration', status: 'APPROVED' as const, submitted: '2024-01-10', approved: '2024-02-28', expiry: '2027-06-30' },
+    { authority: 'Fire Department', type: 'Fire NOC', status: 'APPROVED' as const, submitted: '2024-06-01', approved: '2024-08-15', expiry: '2026-08-15' },
+    { authority: 'AAI', type: 'Height Clearance', status: 'APPROVED' as const, submitted: '2023-09-01', approved: '2023-12-10', expiry: '2028-12-10' },
+    { authority: 'Pollution Control Board', type: 'Environmental Clearance', status: 'IN_REVIEW' as const, submitted: '2026-01-15', approved: null, expiry: null },
+  ];
+  for (const a of approvalTypes) {
+    await prisma.approvalApplication.create({
+      data: {
+        projectId: exotica.id, authority: a.authority, applicationType: a.type, status: a.status,
+        applicationNumber: `APP-${a.authority.replace(/\s/g, '')}-${Math.floor(Math.random() * 9000) + 1000}`,
+        submittedDate: new Date(a.submitted),
+        approvedDate: a.approved ? new Date(a.approved) : null,
+        expiryDate: a.expiry ? new Date(a.expiry) : null,
+      },
+    });
+  }
+  for (let i = 0; i < 8; i++) {
+    const docTypes = ['DRAWING', 'LEGAL_OPINION', 'NOC', 'AGREEMENT', 'INVOICE', 'RECEIPT', 'OTHER'] as const;
+    await prisma.documentFile.create({
+      data: {
+        projectId: exotica.id, type: docTypes[i % docTypes.length],
+        name: `Document-${i + 1}.pdf`, fileUrl: `/uploads/doc-${i + 1}.pdf`,
+        uploadedById: pmUser.id, fileSize: 1024000 + i * 50000,
+        mimeType: 'application/pdf',
+      },
+    });
+  }
+  console.log('Seeded Legal: land parcels, approvals, documents');
+
+  // --- DESIGN ---
+  const drawingCategories = ['Architectural', 'Structural', 'Electrical', 'Plumbing', 'Landscape', 'Interior'];
+  for (let i = 0; i < 15; i++) {
+    await prisma.drawing.create({
+      data: {
+        projectId: exotica.id, title: `${drawingCategories[i % drawingCategories.length]} Plan - Rev ${Math.floor(i / drawingCategories.length) + 1}`,
+        category: drawingCategories[i % drawingCategories.length], version: Math.floor(i / drawingCategories.length) + 1,
+        fileUrl: `/drawings/dwg-${i + 1}.pdf`, uploadedById: engUser.id,
+        status: i < 12 ? 'APPROVED' : 'PENDING',
+        approvedById: i < 12 ? pmUser.id : null,
+        approvedAt: i < 12 ? new Date('2024-03-15') : null,
+      },
+    });
+  }
+  const boqActivities = [
+    { activity: 'Excavation & Earthwork', unit: 'cu.m', qty: 12000, matRate: 0, labRate: 45000, overhead: 5000 },
+    { activity: 'RCC Foundation', unit: 'cu.m', qty: 3500, matRate: 650000, labRate: 120000, overhead: 25000 },
+    { activity: 'Structural Steel', unit: 'MT', qty: 2200, matRate: 7500000, labRate: 350000, overhead: 100000 },
+    { activity: 'Brickwork', unit: 'sq.m', qty: 45000, matRate: 85000, labRate: 55000, overhead: 10000 },
+    { activity: 'Plastering', unit: 'sq.m', qty: 92000, matRate: 35000, labRate: 40000, overhead: 8000 },
+    { activity: 'Flooring (Vitrified)', unit: 'sq.m', qty: 58000, matRate: 95000, labRate: 30000, overhead: 12000 },
+    { activity: 'Electrical Wiring', unit: 'point', qty: 16500, matRate: 45000, labRate: 22000, overhead: 5000 },
+    { activity: 'Plumbing & Sanitary', unit: 'point', qty: 9900, matRate: 55000, labRate: 25000, overhead: 8000 },
+    { activity: 'Painting (Interior)', unit: 'sq.m', qty: 180000, matRate: 15000, labRate: 12000, overhead: 3000 },
+    { activity: 'Painting (Exterior)', unit: 'sq.m', qty: 45000, matRate: 25000, labRate: 18000, overhead: 5000 },
+    { activity: 'Lift Installation', unit: 'nos', qty: 9, matRate: 3500000000, labRate: 500000000, overhead: 200000000 },
+    { activity: 'Fire Fighting System', unit: 'lumpsum', qty: 1, matRate: 1500000000, labRate: 300000000, overhead: 100000000 },
+  ];
+  for (const b of boqActivities) {
+    const totalRate = BigInt(b.matRate + b.labRate + b.overhead);
+    await prisma.bOQItem.create({
+      data: {
+        projectId: exotica.id, activity: b.activity, unit: b.unit, quantity: b.qty,
+        materialRate: BigInt(b.matRate), labourRate: BigInt(b.labRate),
+        overheadRate: BigInt(b.overhead), totalRate, totalAmount: totalRate * BigInt(b.qty),
+      },
+    });
+  }
+  console.log('Seeded Design: drawings, BOQ items');
+
+  // --- CONSTRUCTION ---
+  const stages = ['EXCAVATION', 'FOUNDATION', 'BASEMENT', 'SLAB', 'BRICKWORK', 'PLASTERING', 'ELECTRICAL', 'PLUMBING', 'INTERIOR_FINISHING'] as const;
+  const taskStatuses = ['COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED', 'IN_PROGRESS', 'IN_PROGRESS', 'NOT_STARTED', 'NOT_STARTED', 'NOT_STARTED'] as const;
+  const towerNames = ['Tower Celosia', 'Tower Astrantia', 'Tower Dahlia'];
+  const taskIds: string[] = [];
+  for (const tName of towerNames) {
+    for (let si = 0; si < stages.length; si++) {
+      const task = await prisma.constructionTask.create({
+        data: {
+          projectId: exotica.id, title: `${tName} - ${stages[si].replace(/_/g, ' ')}`,
+          stage: stages[si], status: taskStatuses[si],
+          createdById: pmUser.id, assignedToId: engUser.id,
+          towerName: tName,
+          percentComplete: taskStatuses[si] === 'COMPLETED' ? 100 : taskStatuses[si] === 'IN_PROGRESS' ? 45 + Math.random() * 30 : 0,
+          plannedStart: new Date(2024, si, 1), plannedEnd: new Date(2024, si + 3, 1),
+          actualStart: si < 6 ? new Date(2024, si, 5) : undefined,
+          actualEnd: si < 4 ? new Date(2024, si + 2, 28) : undefined,
+        },
+      });
+      taskIds.push(task.id);
+    }
+  }
+  // DPRs for last 15 days
+  for (let d = 0; d < 15; d++) {
+    const reportDate = new Date();
+    reportDate.setDate(reportDate.getDate() - d);
+    reportDate.setHours(0, 0, 0, 0);
+    const dpr = await prisma.dailyProgressReport.create({
+      data: {
+        projectId: exotica.id, towerName: towerNames[d % 3], reportDate,
+        createdById: engUser.id,
+        weatherCondition: d % 5 === 0 ? 'Rainy' : 'Clear',
+        labourSkilled: 45 + Math.floor(Math.random() * 20),
+        labourUnskilled: 80 + Math.floor(Math.random() * 30),
+        remarks: d === 0 ? 'Slab casting for floor 6 completed' : `Regular progress day ${d}`,
+      },
+    });
+    await prisma.dPREntry.createMany({
+      data: [
+        { dprId: dpr.id, activity: 'Slab Casting', percentComplete: 60 + Math.random() * 30 },
+        { dprId: dpr.id, activity: 'Brickwork', percentComplete: 30 + Math.random() * 40 },
+        { dprId: dpr.id, activity: 'Plastering', percentComplete: 10 + Math.random() * 30 },
+      ],
+    });
+  }
+  // Contractors
+  const contractorDefs = [
+    { name: 'Rajendra Singh', companyName: 'RSC Constructions', trade: 'Civil', phone: '+919845100001' },
+    { name: 'Imran Khan', companyName: 'IK Electrical Works', trade: 'Electrical', phone: '+919845100002' },
+    { name: 'Suresh Patel', companyName: 'SP Plumbing Solutions', trade: 'Plumbing', phone: '+919845100003' },
+    { name: 'Vijay Reddy', companyName: 'VR Interiors', trade: 'Interiors', phone: '+919845100004' },
+    { name: 'Arjun Rao', companyName: 'AR Painting Contractors', trade: 'Painting', phone: '+919845100005' },
+  ];
+  const contractors: { id: string }[] = [];
+  for (const c of contractorDefs) {
+    const ct = await prisma.contractor.create({
+      data: { ...c, orgId: org.id, gstin: `36AABCS${Math.floor(1000 + Math.random() * 9000)}A1Z5`, rating: 3.5 + Math.random() * 1.5 },
+    });
+    contractors.push(ct);
+  }
+  // Work Orders + RA Bills
+  for (let i = 0; i < contractors.length; i++) {
+    const wo = await prisma.workOrder.create({
+      data: {
+        workOrderNumber: `WO-2024-${String(i + 1).padStart(3, '0')}`,
+        contractorId: contractors[i].id, projectId: exotica.id,
+        scope: `${contractorDefs[i].trade} work for Tower Celosia`, status: 'ACTIVE',
+        startDate: new Date('2024-03-01'), endDate: new Date('2026-06-30'),
+        totalAmount: BigInt(15000000 + i * 5000000) * BigInt(100),
+        retentionPercent: 5,
+      },
+    });
+    for (let r = 0; r < 3; r++) {
+      const raBill = await prisma.rABill.create({
+        data: {
+          raBillNumber: `RA-${String(i + 1).padStart(2, '0')}-${String(r + 1).padStart(2, '0')}`,
+          workOrderId: wo.id, contractorId: contractors[i].id,
+          billPeriodStart: new Date(2025, r * 2, 1), billPeriodEnd: new Date(2025, r * 2 + 1, 28),
+          grossAmount: BigInt(3000000 + r * 1000000) * BigInt(100),
+          retentionAmount: BigInt(150000 + r * 50000) * BigInt(100),
+          tdsAmount: BigInt(60000 + r * 20000) * BigInt(100),
+          netPayable: BigInt(2850000 + r * 950000) * BigInt(100),
+          status: r < 2 ? 'PAID' : 'SUBMITTED',
+          createdById: finUser.id, approvedById: r < 2 ? pmUser.id : undefined,
+          approvedAt: r < 2 ? new Date(2025, r * 2 + 2, 5) : undefined,
+          paidAt: r < 2 ? new Date(2025, r * 2 + 2, 10) : undefined,
+        },
+      });
+      await prisma.rABillItem.createMany({
+        data: [
+          { raBillId: raBill.id, description: 'Labour charges', quantity: 1, unit: 'lumpsum', rate: BigInt(1500000) * BigInt(100), amount: BigInt(1500000) * BigInt(100) },
+          { raBillId: raBill.id, description: 'Material supply', quantity: 1, unit: 'lumpsum', rate: BigInt(1500000 + r * 1000000) * BigInt(100), amount: BigInt(1500000 + r * 1000000) * BigInt(100) },
+        ],
+      });
+    }
+  }
+  // Quality Inspections + Safety Incidents
+  for (let i = 0; i < 10; i++) {
+    await prisma.qualityInspection.create({
+      data: {
+        projectId: exotica.id, inspectionType: ['Concrete Cube Test', 'Rebar Inspection', 'Plumb Check', 'Level Check', 'Waterproofing Test'][i % 5],
+        inspectionDate: new Date(2025, Math.floor(i / 2), 10 + i),
+        towerName: towerNames[i % 3], floor: i + 1,
+        result: i < 8 ? 'PASS' : 'FAIL',
+        remarks: i < 8 ? 'Within acceptable limits' : 'Minor deviation found',
+        inspectedById: engUser.id,
+      },
+    });
+  }
+  for (let i = 0; i < 5; i++) {
+    await prisma.safetyIncident.create({
+      data: {
+        projectId: exotica.id,
+        incidentDate: new Date(2025, i * 2, 15),
+        description: ['Worker slip on wet surface', 'Scaffolding bolt loose', 'Near miss — falling object', 'Minor hand injury', 'First aid for heat exhaustion'][i],
+        severity: (['NEAR_MISS', 'MINOR', 'NEAR_MISS', 'MINOR', 'MINOR'] as const)[i],
+        location: `${towerNames[i % 3]} Floor ${i + 2}`,
+        correctiveAction: 'Immediate first aid provided; area secured',
+        reportedById: engUser.id,
+      },
+    });
+  }
+  console.log('Seeded Construction: tasks, DPRs, contractors, work orders, RA bills, quality, safety');
+
+  // --- PROCUREMENT ---
+  const materialDefs = [
+    { name: 'OPC 53 Grade Cement', category: 'Cement', unit: 'bag', hsnCode: '25232910' },
+    { name: 'TMT Steel Fe-500D 12mm', category: 'Steel', unit: 'MT', hsnCode: '72142090' },
+    { name: 'M-Sand (Fine)', category: 'Sand', unit: 'cu.m', hsnCode: '25059090' },
+    { name: 'River Sand (Coarse)', category: 'Sand', unit: 'cu.m', hsnCode: '25059090' },
+    { name: '20mm Aggregate', category: 'Aggregate', unit: 'cu.m', hsnCode: '25171020' },
+    { name: 'Ready Mix M30', category: 'Concrete', unit: 'cu.m', hsnCode: '38245010' },
+    { name: 'Copper Wire 2.5mm', category: 'Electrical', unit: 'meter', hsnCode: '85441100' },
+    { name: 'CPVC Pipe 25mm', category: 'Plumbing', unit: 'meter', hsnCode: '39172190' },
+    { name: 'Vitrified Tiles 600x600', category: 'Flooring', unit: 'sq.m', hsnCode: '69072100' },
+    { name: 'Asian Paints Apex (20L)', category: 'Painting', unit: 'bucket', hsnCode: '32091010' },
+  ];
+  const materials: { id: string }[] = [];
+  for (const m of materialDefs) {
+    const mat = await prisma.material.create({
+      data: { ...m, orgId: org.id, reorderLevel: 50, minOrderQty: 200 },
+    });
+    materials.push(mat);
+  }
+  // Fetch existing vendors
+  const existingVendors = await prisma.vendor.findMany({ where: { orgId: org.id }, take: 5 });
+  // POs
+  for (let i = 0; i < 6; i++) {
+    const vendor = existingVendors[i % existingVendors.length];
+    const totalAmt = BigInt(500000 + i * 200000) * BigInt(100);
+    const gstAmt = totalAmt * BigInt(18) / BigInt(100);
+    const po = await prisma.purchaseOrder.create({
+      data: {
+        poNumber: `PO-2026-${String(i + 1).padStart(3, '0')}`,
+        vendorId: vendor.id, projectId: exotica.id, createdById: storeUser.id,
+        totalAmount: totalAmt,
+        gstAmount: gstAmt,
+        grandTotal: totalAmt + gstAmt,
+        status: (['APPROVED', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'PENDING_APPROVAL', 'DRAFT'] as const)[i],
+        deliveryDate: new Date(2026, 3 + i, 15),
+        approvedById: i < 4 ? pmUser.id : undefined,
+        approvedAt: i < 4 ? new Date(2026, 2, 10 + i) : undefined,
+      },
+    });
+    await prisma.pOItem.createMany({
+      data: [
+        { poId: po.id, description: materialDefs[i % materialDefs.length].name, quantity: 100 + i * 50, unit: materialDefs[i % materialDefs.length].unit, unitPrice: BigInt(5000 + i * 1000) * BigInt(100), totalPrice: BigInt((100 + i * 50) * (5000 + i * 1000)) * BigInt(100) },
+        { poId: po.id, description: materialDefs[(i + 1) % materialDefs.length].name, quantity: 50 + i * 20, unit: materialDefs[(i + 1) % materialDefs.length].unit, unitPrice: BigInt(3000 + i * 500) * BigInt(100), totalPrice: BigInt((50 + i * 20) * (3000 + i * 500)) * BigInt(100) },
+      ],
+    });
+    // GRN for received POs
+    if (i < 4) {
+      const grn = await prisma.goodsReceivedNote.create({
+        data: {
+          grnNumber: `GRN-2026-${String(i + 1).padStart(3, '0')}`,
+          poId: po.id, receivedById: storeUser.id,
+          receivedDate: new Date(2026, 3 + i, 20),
+          remarks: 'Quality checked and accepted',
+        },
+      });
+      await prisma.gRNItem.createMany({
+        data: [
+          { grnId: grn.id, description: materialDefs[i % materialDefs.length].name, orderedQty: 100 + i * 50, receivedQty: 100 + i * 50, acceptedQty: 95 + i * 48, rejectedQty: 5 + i * 2 },
+        ],
+      });
+    }
+  }
+  // Inventory Stock
+  for (let i = 0; i < 8; i++) {
+    const received = 500 + Math.floor(Math.random() * 300);
+    const issued = Math.floor(received * 0.6);
+    await prisma.inventoryStock.create({
+      data: {
+        materialName: materialDefs[i].name, projectId: exotica.id,
+        openingStock: 100, received, issued,
+        closingStock: 100 + received - issued,
+        unit: materialDefs[i].unit,
+      },
+    });
+  }
+  // Vendor Invoices
+  for (let i = 0; i < 8; i++) {
+    const vendor = existingVendors[i % existingVendors.length];
+    const baseAmt = BigInt(300000 + i * 100000) * BigInt(100);
+    const gst = baseAmt * BigInt(18) / BigInt(100);
+    const tds = baseAmt * BigInt(2) / BigInt(100);
+    await prisma.vendorInvoice.create({
+      data: {
+        invoiceNumber: `VI-${vendor.name.slice(0, 3).toUpperCase()}-${String(i + 1).padStart(3, '0')}`,
+        vendorId: vendor.id, projectId: exotica.id,
+        invoiceDate: new Date(2026, 1 + Math.floor(i / 3), 10 + i),
+        amount: baseAmt,
+        tdsAmount: tds,
+        gstAmount: gst,
+        netPayable: baseAmt + gst - tds,
+        status: (['PAID', 'PAID', 'APPROVED', 'APPROVED', 'VERIFIED', 'PENDING', 'PENDING', 'DISPUTED'] as const)[i],
+        dueDate: new Date(2026, 2 + Math.floor(i / 3), 10 + i),
+        paidAt: i < 2 ? new Date(2026, 2, 15 + i) : undefined,
+      },
+    });
+  }
+  // Material Issues
+  for (let i = 0; i < 10; i++) {
+    await prisma.materialIssue.create({
+      data: {
+        issueNumber: `MI-2026-${String(i + 1).padStart(3, '0')}`,
+        projectId: exotica.id, materialName: materialDefs[i % materialDefs.length].name,
+        quantity: 20 + Math.floor(Math.random() * 50), unit: materialDefs[i % materialDefs.length].unit,
+        issuedTo: towerNames[i % 3], issuedById: storeUser.id,
+        issueDate: new Date(2026, 2, 5 + i),
+        remarks: `Floor ${Math.floor(i / 3) + 4} ${['slab casting', 'brickwork', 'plastering'][i % 3]}`,
+      },
+    });
+  }
+  console.log('Seeded Procurement: materials, POs, GRNs, stock, vendor invoices, material issues');
+
+  // --- FINANCE ---
+  const budgetCategories = ['Land', 'Construction', 'Electrical', 'Plumbing', 'Interiors', 'Landscaping', 'Marketing', 'Administrative', 'Interest', 'Contingency'];
+  for (const cat of budgetCategories) {
+    const allocated = BigInt(Math.floor(2000000 + Math.random() * 8000000)) * BigInt(100);
+    const spent = allocated * BigInt(Math.floor(30 + Math.random() * 60)) / BigInt(100);
+    await prisma.budget.create({
+      data: {
+        projectId: exotica.id, category: cat, financialYear: '2025-26',
+        allocatedAmount: allocated, spentAmount: spent,
+      },
+    });
+  }
+  // Escrow Transactions
+  let runningBalance = BigInt(25000000) * BigInt(100);
+  for (let i = 0; i < 12; i++) {
+    const isWithdrawal = i % 3 === 2;
+    const txnAmount = BigInt(isWithdrawal ? 5000000 : 8000000 + i * 1000000) * BigInt(100);
+    runningBalance = isWithdrawal ? runningBalance - txnAmount : runningBalance + txnAmount;
+    await prisma.escrowTransaction.create({
+      data: {
+        projectId: exotica.id,
+        transactionDate: new Date(2025, i, 15),
+        type: isWithdrawal ? 'WITHDRAWAL' : 'DEPOSIT',
+        amount: txnAmount,
+        remarks: isWithdrawal ? 'Construction milestone payment' : `Buyer payment deposit — Month ${i + 1}`,
+        balance: runningBalance,
+        reference: `ESC-2025-${String(i + 1).padStart(3, '0')}`,
+      },
+    });
+  }
+  // CAM Reconciliation (City One)
+  await prisma.cAMReconciliation.create({
+    data: {
+      projectId: cityOne.id, financialYear: '2025-26',
+      totalEstimated: BigInt(12000000) * BigInt(100),
+      totalActual: BigInt(11200000) * BigInt(100),
+      variance: BigInt(800000) * BigInt(100),
+      status: 'DRAFT',
+    },
+  });
+  console.log('Seeded Finance: budgets, escrow transactions, CAM reconciliation');
+
+  // --- HR ---
+  const shifts = [
+    { name: 'Morning', startTime: '06:00', endTime: '14:00' },
+    { name: 'General', startTime: '09:00', endTime: '18:00' },
+    { name: 'Night', startTime: '22:00', endTime: '06:00' },
+  ];
+  const shiftRecords: { id: string }[] = [];
+  for (const s of shifts) {
+    const shift = await prisma.shift.create({
+      data: { ...s, projectId: exotica.id },
+    });
+    shiftRecords.push(shift);
+  }
+  const employeeList = await prisma.employee.findMany({ take: 10 });
+  for (let d = 0; d < 30; d++) {
+    const date = new Date(); date.setDate(date.getDate() - d); date.setHours(0, 0, 0, 0);
+    for (let e = 0; e < Math.min(employeeList.length, 8); e++) {
+      const isAbsent = d % 7 === 0 && e > 5;
+      await prisma.employeeAttendance.create({
+        data: {
+          employeeId: employeeList[e].id,
+          date, checkIn: isAbsent ? null : new Date(date.getTime() + 9 * 3600000 + Math.random() * 1800000),
+          checkOut: isAbsent ? null : new Date(date.getTime() + 18 * 3600000 + Math.random() * 1800000),
+          status: isAbsent ? 'ABSENT' : 'PRESENT',
+          overtimeHours: d % 5 === 0 ? 2 : 0,
+        },
+      });
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    await prisma.leaveRequest.create({
+      data: {
+        employeeId: employeeList[i % employeeList.length].id,
+        leaveType: ['CASUAL', 'SICK', 'EARNED', 'CASUAL', 'COMPENSATORY', 'SICK'][i],
+        startDate: new Date(2026, 2, 10 + i * 3), endDate: new Date(2026, 2, 11 + i * 3),
+        days: i % 2 === 0 ? 1 : 2, reason: ['Family function', 'Unwell', 'Personal work', 'Festival', 'Comp off', 'Medical appointment'][i],
+        status: (['APPROVED', 'APPROVED', 'PENDING', 'APPROVED', 'REJECTED', 'PENDING'] as const)[i],
+        approvedById: i < 2 || i === 3 ? pmUser.id : undefined,
+      },
+    });
+  }
+  console.log('Seeded HR: shifts, attendance, leave requests');
+
+  // --- HANDOVER ---
+  const soldBookings = await prisma.booking.findMany({
+    where: { projectId: exotica.id, status: { in: ['REGISTERED', 'AGREEMENT_SIGNED'] } },
+    take: 5, include: { unit: true },
+  });
+  for (const bk of soldBookings) {
+    const checklist = await prisma.handoverChecklist.create({
+      data: {
+        unitId: bk.unitId, projectId: exotica.id,
+        inspectedById: engUser.id, inspectionDate: new Date(2026, 2, 20),
+        overallStatus: 'COMPLETED',
+      },
+    });
+    const items = ['Living Room Paint', 'Kitchen Tiles', 'Bathroom Fittings', 'Electrical Points', 'Windows & Doors', 'Balcony Railing'];
+    for (const item of items) {
+      await prisma.handoverChecklistItem.create({
+        data: { checklistId: checklist.id, category: item.split(' ')[0], item, status: 'PASS', remarks: 'Satisfactory' },
+      });
+    }
+    await prisma.possessionLetter.create({
+      data: {
+        bookingId: bk.id, unitId: bk.unitId,
+        letterDate: new Date(2026, 3, 1), possessionDate: new Date(2026, 3, 15),
+      },
+    });
+    await prisma.utilityConnection.create({
+      data: {
+        unitId: bk.unitId,
+        utilityType: 'ELECTRICITY', meterNumber: `EM-${bk.unit.unitNumber}`,
+        connectionId: `TSSPDCL-${Math.floor(100000 + Math.random() * 900000)}`,
+        status: 'ACTIVE',
+      },
+    });
+  }
+  console.log('Seeded Handover: checklists, possession letters, utility connections');
+
+  // --- LEASING (City One - Commercial) ---
+  const cityOneUnits = await prisma.unit.findMany({
+    where: { tower: { projectId: cityOne.id }, status: 'AVAILABLE' }, take: 8,
+  });
+  const tenantDefs = [
+    { companyName: 'TechVista Solutions Pvt Ltd', contactPerson: 'Arun Mehta', email: 'arun@techvista.in', phone: '+919840200001', gstin: '36AAACT1234M1Z5' },
+    { companyName: 'Green Earth Organics', contactPerson: 'Sunita Agarwal', email: 'sunita@greenearth.com', phone: '+919840200002', gstin: '36AABCG5678N2Z3' },
+    { companyName: 'PharmaCure Diagnostics', contactPerson: 'Dr. Ravi Kumar', email: 'ravi@pharmacure.in', phone: '+919840200003', gstin: '36AADCP9012P3Z1' },
+    { companyName: 'Atlas Legal Associates', contactPerson: 'Kavitha Rao', email: 'kavitha@atlaslegal.in', phone: '+919840200004', gstin: '36AABCA3456Q4Z9' },
+    { companyName: 'SparkleClean Services', contactPerson: 'Mohammed Ismail', email: 'ismail@sparkleclean.com', phone: '+919840200005', gstin: '36AACDS7890R5Z7' },
+  ];
+  const tenants: { id: string }[] = [];
+  for (let i = 0; i < tenantDefs.length; i++) {
+    const t = await prisma.tenant.create({
+      data: { ...tenantDefs[i], projectId: cityOne.id },
+    });
+    tenants.push(t);
+  }
+  // Leases
+  for (let i = 0; i < Math.min(tenants.length, cityOneUnits.length); i++) {
+    const lease = await prisma.lease.create({
+      data: {
+        leaseNumber: `LSE-2025-${String(i + 1).padStart(3, '0')}`,
+        tenantId: tenants[i].id, unitId: cityOneUnits[i].id, projectId: cityOne.id,
+        startDate: new Date(2025, i, 1), endDate: new Date(2028, i, 1),
+        monthlyRent: BigInt(150000 + i * 25000) * BigInt(100),
+        camCharge: BigInt(35000 + i * 5000) * BigInt(100),
+        escalationPercent: 5, escalationFreqMonths: 12,
+        securityDeposit: BigInt(300000 + i * 100000) * BigInt(100),
+        lockInMonths: 12, noticePeriodDays: 90, status: i < 4 ? 'ACTIVE' : 'DRAFT',
+      },
+    });
+    // Mark unit as LEASED
+    await prisma.unit.update({ where: { id: cityOneUnits[i].id }, data: { status: 'LEASED' } });
+    // Lease invoices for last 3 months
+    for (let m = 0; m < 3; m++) {
+      const rent = BigInt(150000 + i * 25000) * BigInt(100);
+      const cam = BigInt(35000 + i * 5000) * BigInt(100);
+      const gstOnRent = rent * BigInt(18) / BigInt(100);
+      const gstOnCam = cam * BigInt(18) / BigInt(100);
+      const totalGst = gstOnRent + gstOnCam;
+      const subtotal = rent + cam;
+      const netPayable = subtotal + totalGst;
+      const inv = await prisma.leaseInvoice.create({
+        data: {
+          invoiceNumber: `LI-${String(i + 1).padStart(2, '0')}-2026-${String(m + 1).padStart(2, '0')}`,
+          leaseId: lease.id, tenantId: tenants[i].id,
+          month: m + 1, year: 2026,
+          rentAmount: rent, camAmount: cam,
+          subtotal, gstOnRent, gstOnCam, totalGst,
+          netPayable,
+          dueDate: new Date(2026, m, 10),
+          status: m < 2 ? 'PAID' : 'GENERATED',
+          paidAmount: m < 2 ? netPayable : BigInt(0),
+          paidAt: m < 2 ? new Date(2026, m, 8) : null,
+        },
+      });
+      await prisma.leaseInvoiceLineItem.createMany({
+        data: [
+          { invoiceId: inv.id, description: 'Base Rent', amount: rent, category: 'RENT' },
+          { invoiceId: inv.id, description: 'CAM Charges', amount: cam, category: 'CAM' },
+          { invoiceId: inv.id, description: 'GST on Rent @18%', amount: gstOnRent, category: 'TAX', gstRate: 18, gstAmount: gstOnRent },
+          { invoiceId: inv.id, description: 'GST on CAM @18%', amount: gstOnCam, category: 'TAX', gstRate: 18, gstAmount: gstOnCam },
+        ],
+      });
+    }
+    if (i === 0) {
+      await prisma.fitOutDeposit.create({
+        data: {
+          leaseId: lease.id, tenantId: tenants[i].id,
+          amount: BigInt(200000) * BigInt(100), refundStatus: 'HELD',
+          paidAt: new Date(2025, 0, 5),
+        },
+      });
+    }
+  }
+  console.log('Seeded Leasing: tenants, leases, invoices, fit-out deposits');
+
+  // --- COMMUNITY EXTRAS ---
+  // Polls
+  const poll1 = await prisma.poll.create({
+    data: {
+      projectId: sarovar.id, question: 'Should we upgrade the gym equipment?',
+      description: 'Vote on whether to invest in new gym equipment this quarter',
+      endsAt: new Date(2026, 3, 1), isActive: true, createdById: communityMgr.id,
+    },
+  });
+  const pollOptions = ['Yes, upgrade now', 'Upgrade next quarter', 'No, current equipment is fine'];
+  for (const opt of pollOptions) {
+    await prisma.pollOption.create({ data: { pollId: poll1.id, text: opt, voteCount: Math.floor(Math.random() * 40) } });
+  }
+  // Events
+  const eventDefs = [
+    { title: 'Ugadi Celebrations 2026', description: 'Community celebration with cultural programs and dinner', location: 'Clubhouse', fee: BigInt(0), maxParticipants: 200 },
+    { title: 'Summer Swimming Camp', description: '2-week swimming coaching for children', location: 'Swimming Pool', fee: BigInt(150000), maxParticipants: 30 },
+    { title: 'Annual General Meeting', description: 'Mandatory AGM for all unit owners', location: 'Banquet Hall', fee: BigInt(0), maxParticipants: 300 },
+  ];
+  for (let i = 0; i < eventDefs.length; i++) {
+    const ev = await prisma.event.create({
+      data: {
+        projectId: sarovar.id, ...eventDefs[i],
+        startDate: new Date(2026, 3 + i, 10 + i * 5),
+        endDate: new Date(2026, 3 + i, 10 + i * 5),
+        createdById: communityMgr.id,
+      },
+    });
+    const residentsList = await prisma.resident.findMany({ where: { projectId: sarovar.id, isActive: true }, take: 5 });
+    for (const res of residentsList.slice(0, 3)) {
+      await prisma.eventRegistration.create({
+        data: { eventId: ev.id, residentId: res.id },
+      });
+    }
+  }
+  // Broadcasts
+  const broadcastMessages = [
+    { title: 'Water Supply Interruption', body: 'Water supply will be interrupted tomorrow 10 AM - 2 PM for tank cleaning.' },
+    { title: 'Parking Reminder', body: 'Please ensure all vehicles are parked in designated spots only.' },
+    { title: 'April Bills Generated', body: 'Monthly maintenance bills for April have been generated. Please pay by 10th.' },
+    { title: 'Diwali Committee Meeting', body: 'Diwali decoration committee meeting this Saturday at 5 PM in the clubhouse.' },
+    { title: 'New CCTV Installed', body: 'New CCTV cameras have been installed at all entry/exit points.' },
+  ];
+  for (let i = 0; i < 5; i++) {
+    await prisma.broadcast.create({
+      data: { projectId: sarovar.id, authorId: communityMgr.id, ...broadcastMessages[i] },
+    });
+  }
+  // Channel Partners
+  const cpDefs = [
+    { name: 'Srinivasa Properties', companyName: 'Srinivasa Real Estate Pvt Ltd', phone: '+919848300001', email: 'srinivasa@propbroker.com', reraNumber: 'A02400001234', commissionPercent: 2.5 },
+    { name: 'Hyderabad Homes', companyName: 'Hyderabad Homes LLP', phone: '+919848300002', email: 'info@hydhomes.com', reraNumber: 'A02400005678', commissionPercent: 2.0 },
+    { name: 'NestFinder Realty', companyName: 'NestFinder Realty Solutions', phone: '+919848300003', email: 'sales@nestfinder.in', reraNumber: 'A02400009012', commissionPercent: 3.0 },
+  ];
+  for (const cp of cpDefs) {
+    await prisma.channelPartner.create({
+      data: { ...cp, orgId: org.id },
+    });
+  }
+  // Lead Activities
+  const leadsList = await prisma.lead.findMany({ where: { projectId: exotica.id }, take: 15 });
+  for (const lead of leadsList) {
+    const actTypes = ['CALL', 'EMAIL', 'WHATSAPP', 'NOTE', 'SITE_VISIT'] as const;
+    for (let a = 0; a < 2 + Math.floor(Math.random() * 3); a++) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: lead.id, createdById: users['ravi@sitashelters.com'].id,
+          type: actTypes[a % actTypes.length],
+          title: `${actTypes[a % actTypes.length].replace('_', ' ')} — follow-up`,
+          body: ['Discussed 3BHK options', 'Shared brochure', 'Confirmed site visit', 'Budget discussion', 'Visited Tower Celosia'][a % 5],
+        },
+      });
+    }
+  }
+  // Notifications
+  const notifDefs = [
+    { type: 'BOOKING', title: 'New booking confirmed', body: 'Unit C-402 has been booked by Venkatesh Reddy', link: '/sales/bookings' },
+    { type: 'PAYMENT', title: 'Payment received', body: '₹5,00,000 milestone payment received', link: '/sales/bookings' },
+    { type: 'TICKET', title: 'Ticket SLA breaching', body: 'HD-2026-0012 approaching SLA deadline', link: '/facilities/helpdesk' },
+    { type: 'LEAD', title: '5 new leads assigned', body: 'New leads from MagicBricks campaign', link: '/sales/leads' },
+    { type: 'APPROVAL', title: 'PO pending approval', body: 'PO-2026-003 worth ₹7.5L needs your approval', link: '/procurement/purchase-orders' },
+    { type: 'MAINTENANCE', title: 'April bills generated', body: '120 maintenance bills ready for sending', link: '/billing/maintenance-bills' },
+    { type: 'LEASE', title: 'Lease expiring soon', body: 'TechVista lease expires in 30 days', link: '/leasing/leases' },
+    { type: 'SAFETY', title: 'Safety incident reported', body: 'Near miss at Tower Celosia Floor 8', link: '/construction/safety' },
+  ];
+  for (const n of notifDefs) {
+    await prisma.notification.create({
+      data: { userId: adminUser.id, ...n, isRead: false },
+    });
+  }
+  // Audit logs
+  const auditOps = ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'APPROVE'];
+  const allUserIds = Object.values(users).map((u) => u.id);
+  for (let i = 0; i < 20; i++) {
+    await prisma.auditLog.create({
+      data: {
+        userId: allUserIds[i % allUserIds.length],
+        action: auditOps[i % auditOps.length],
+        entity: ['Booking', 'Lead', 'PurchaseOrder', 'Payment', 'Unit'][i % 5],
+        entityId: `entity-${i}`,
+      },
+    });
+  }
+  console.log('Seeded Community extras: polls, events, broadcasts, channel partners, lead activities, notifications, audit logs');
+
+  console.log('Comprehensive data seed completed!');
   console.log('Seed completed successfully!');
 }
 
