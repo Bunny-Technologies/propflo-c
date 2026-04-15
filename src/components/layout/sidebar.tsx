@@ -487,15 +487,16 @@ export function Sidebar() {
       )}
     >
       <div className={cn('flex h-14 items-center border-b px-4', collapsed && 'justify-center')}>
-        {!collapsed && (
-          <Link href="/dashboard" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a365d] text-white font-bold text-sm shadow-sm">N</div>
-            <span className="text-lg font-semibold tracking-tight text-[#1a365d] dark:text-white">Neev</span>
-          </Link>
-        )}
-        {collapsed && (
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a365d] text-white font-bold text-sm shadow-sm">N</div>
-        )}
+        <Link href="/dashboard" className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-indigo-600 shadow-sm">
+            <svg width="20" height="20" viewBox="0 0 32 32" fill="none"><rect x="6" y="23" width="20" height="2.5" rx="1" fill="rgba(255,255,255,0.5)"/><rect x="8" y="12" width="4" height="11" rx="1" fill="white"/><rect x="14" y="8" width="4" height="15" rx="1" fill="white"/><rect x="20" y="14" width="4" height="9" rx="1" fill="white" opacity="0.8"/></svg>
+          </div>
+          {!collapsed && (
+            <span className="text-xl font-bold text-slate-900 dark:text-white font-serif tracking-tight">
+              neev
+            </span>
+          )}
+        </Link>
       </div>
 
       {currentProject && !collapsed && (

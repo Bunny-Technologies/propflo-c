@@ -82,7 +82,7 @@ export function Topbar() {
         <div className="relative ml-1">
           <button
             onClick={() => setUserMenuOpen(!userMenuOpen)}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1a365d] text-xs font-medium text-white transition-transform hover:scale-105"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-medium text-white transition-transform hover:scale-105"
           >
             {initials}
           </button>
@@ -94,7 +94,7 @@ export function Topbar() {
                   <div className="border-b border-gray-100 px-4 py-3 dark:border-slate-700">
                     <p className="text-sm font-medium text-gray-900 dark:text-white">{user.name}</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">{user.email}</p>
-                    <span className="mt-1.5 inline-block rounded-full bg-[#1a365d]/10 px-2 py-0.5 text-[10px] font-medium text-[#1a365d] dark:bg-blue-900/40 dark:text-blue-300">
+                    <span className="mt-1.5 inline-block rounded-full bg-indigo-600/10 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
                       {user.role.replace(/_/g, ' ')}
                     </span>
                   </div>
