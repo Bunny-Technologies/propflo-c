@@ -1,0 +1,3305 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum ProjectType {
+  RESIDENTIAL
+  COMMERCIAL
+}
+
+enum ProjectStatus {
+  UPCOMING
+  ONGOING
+  COMPLETED
+  NEW_LAUNCH
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ORG_ADMIN
+  PROJECT_MANAGER
+  SALES_HEAD
+  SALES_EXEC
+  SITE_ENGINEER
+  FINANCE_MANAGER
+  FINANCE_EXEC
+  COMMUNITY_MANAGER
+  FACILITY_MANAGER
+  STORE_MANAGER
+  TECHNICIAN
+  SECURITY_GUARD
+  RESIDENT_USER
+}
+
+enum UnitStatus {
+  AVAILABLE
+  BLOCKED
+  BOOKED
+  SOLD
+  LEASED
+  OCCUPIED
+}
+
+enum BHKType {
+  ONE_BHK
+  TWO_BHK
+  THREE_BHK
+  FOUR_BHK
+  PENTHOUSE
+  STUDIO
+}
+
+enum CommercialUnitType {
+  SHOP
+  OFFICE
+  SHOWROOM
+  WAREHOUSE
+  FOOD_COURT
+}
+
+enum Facing {
+  NORTH
+  SOUTH
+  EAST
+  WEST
+  NORTH_EAST
+  NORTH_WEST
+  SOUTH_EAST
+  SOUTH_WEST
+}
+
+enum LeadSource {
+  WEBSITE
+  WALK_IN
+  REFERRAL
+  BROKER
+  NINETY_NINE_ACRES
+  MAGICBRICKS
+  HOUSING_DOT_COM
+  FACEBOOK
+  GOOGLE_ADS
+  JUST_DIAL
+  COLD_CALL
+  NEWSPAPER
+  SMS_CAMPAIGN
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  SITE_VISIT_SCHEDULED
+  SITE_VISIT_DONE
+  NEGOTIATION
+  BOOKING_INITIATED
+  CONVERTED
+  LOST
+  JUNK
+}
+
+enum LostReason {
+  BUDGET
+  LOCATION
+  COMPETITION
+  TIMELINE
+  LOAN_REJECTED
+  NOT_INTERESTED
+  NO_RESPONSE
+  OTHER
+}
+
+enum SiteVisitStatus {
+  SCHEDULED
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+  RESCHEDULED
+}
+
+enum ActivityType {
+  CALL
+  EMAIL
+  SMS
+  WHATSAPP
+  MEETING
+  NOTE
+  SITE_VISIT
+  DOCUMENT
+}
+
+enum BookingStatus {
+  INITIATED
+  TOKEN_PAID
+  AGREEMENT_DRAFT
+  AGREEMENT_SIGNED
+  LOAN_APPLIED
+  LOAN_APPROVED
+  LOAN_REJECTED
+  REGISTRATION_PENDING
+  REGISTERED
+  CANCELLED
+  REFUND_INITIATED
+  REFUND_COMPLETED
+}
+
+enum MilestoneStatus {
+  UPCOMING
+  DUE
+  OVERDUE
+  PARTIALLY_PAID
+  PAID
+}
+
+enum PaymentMethod {
+  RAZORPAY
+  BANK_TRANSFER
+  CHEQUE
+  DD
+  CASH
+  UPI
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum DocumentType {
+  PAN_CARD
+  AADHAAR
+  PHOTO
+  ADDRESS_PROOF
+  BANK_STATEMENT
+  ALLOTMENT_LETTER
+  AGREEMENT
+  SALE_DEED
+  POSSESSION_LETTER
+  NOC
+  LEGAL_OPINION
+  DRAWING
+  INVOICE
+  RECEIPT
+  OTHER
+}
+
+enum VendorCategory {
+  CIVIL
+  ELECTRICAL
+  PLUMBING
+  PAINTING
+  FLOORING
+  ELEVATOR
+  HVAC
+  SECURITY
+  LANDSCAPING
+  INTERIORS
+  WATERPROOFING
+  PEST_CONTROL
+  STRUCTURAL
+  CEMENT_DEALER
+  STEEL_SUPPLIER
+  SAND_SUPPLIER
+  AGGREGATE_SUPPLIER
+  READY_MIX
+  OTHER
+}
+
+enum POStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  PENDING
+  VERIFIED
+  APPROVED
+  PAID
+  PARTIALLY_PAID
+  DISPUTED
+  CANCELLED
+}
+
+enum LeaseStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+  RENEWED
+}
+
+enum LeaseInvoiceStatus {
+  GENERATED
+  SENT
+  PAID
+  OVERDUE
+  PARTIALLY_PAID
+  DISPUTED
+  WAIVED
+}
+
+enum ResidentType {
+  OWNER
+  TENANT
+  FAMILY_MEMBER
+}
+
+enum VehicleType {
+  TWO_WHEELER
+  FOUR_WHEELER
+  EV
+}
+
+enum VisitorPurpose {
+  GUEST
+  DELIVERY
+  SERVICE
+  CAB
+  FOOD_DELIVERY
+  COURIER
+  AGENT
+  OTHER
+}
+
+enum VisitorStatus {
+  EXPECTED
+  APPROVED
+  CHECKED_IN
+  CHECKED_OUT
+  REJECTED
+  EXPIRED
+}
+
+enum NoticePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum NoticeType {
+  GENERAL
+  MAINTENANCE
+  EMERGENCY
+  EVENT
+  RULE
+  AGM
+  FINANCIAL
+}
+
+enum BillStatus {
+  GENERATED
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  WAIVED
+}
+
+enum AssetCategory {
+  ELEVATOR
+  GENERATOR
+  PUMP
+  STP
+  WTP
+  TRANSFORMER
+  CCTV
+  FIRE_SYSTEM
+  GYM_EQUIPMENT
+  POOL_EQUIPMENT
+  SOLAR_PANEL
+  INTERCOM
+  ACCESS_CONTROL
+  BOOM_BARRIER
+  WATER_HEATER
+  AC_SYSTEM
+  LANDSCAPE_EQUIPMENT
+}
+
+enum AssetStatus {
+  OPERATIONAL
+  UNDER_MAINTENANCE
+  BREAKDOWN
+  DECOMMISSIONED
+}
+
+enum MaintenanceType {
+  PREVENTIVE
+  CORRECTIVE
+  BREAKDOWN
+  AMC
+}
+
+enum TicketCategory {
+  PLUMBING
+  ELECTRICAL
+  CIVIL
+  CARPENTRY
+  PEST_CONTROL
+  ELEVATOR
+  SECURITY
+  HOUSEKEEPING
+  LANDSCAPING
+  PAINTING
+  WATERPROOFING
+  AC_HVAC
+  INTERCOM
+  PARKING
+  OTHER
+}
+
+enum TicketPriority {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TicketStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  ON_HOLD
+  RESOLVED
+  CLOSED
+  REOPENED
+}
+
+enum ConstructionStage {
+  EXCAVATION
+  FOUNDATION
+  BASEMENT
+  SLAB
+  BRICKWORK
+  PLASTERING
+  ELECTRICAL
+  PLUMBING
+  INTERIOR_FINISHING
+  HANDOVER
+}
+
+enum TaskStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  DELAYED
+  ON_HOLD
+}
+
+enum RABillStatus {
+  DRAFT
+  SUBMITTED
+  SITE_APPROVED
+  PM_APPROVED
+  FINANCE_APPROVED
+  PAID
+  REJECTED
+}
+
+enum IncidentSeverity {
+  NEAR_MISS
+  MINOR
+  MAJOR
+  FATAL
+}
+
+enum SnagStatus {
+  IDENTIFIED
+  ASSIGNED
+  IN_PROGRESS
+  RECTIFIED
+  VERIFIED
+  CLOSED
+}
+
+enum ApprovalStatus {
+  PENDING
+  SUBMITTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum SubscriptionPlan {
+  STARTER
+  GROWTH
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum BillingCycle {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+// ============================================================
+// CORE MODELS
+// ============================================================
+
+model Organization {
+  id            String    @id @default(cuid())
+  name          String
+  slug          String    @unique
+  gstin         String?
+  pan           String?
+  address       String?
+  city          String?
+  state         String?
+  pincode       String?
+  phone         String?
+  email         String?
+  logo          String?
+  website       String?
+
+  plan               SubscriptionPlan   @default(STARTER)
+  subscriptionStatus SubscriptionStatus @default(TRIAL)
+  billingCycle       BillingCycle       @default(MONTHLY)
+  maxUnits           Int                @default(50)
+  maxProjects        Int                @default(1)
+  maxUsers           Int                @default(5)
+  unitCount          Int                @default(0)
+  trialEndsAt        DateTime?
+  subscriptionEndsAt DateTime?
+  lastPaymentAt      DateTime?
+  nextBillingAt      DateTime?
+  monthlyRate        BigInt             @default(0)
+
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  projects      Project[]
+  users         User[]
+  vendors       Vendor[]
+  subscriptionInvoices SubscriptionInvoice[]
+  licenseKeys          LicenseKey[]
+
+  @@map("organizations")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  supabaseId    String?   @unique
+  email         String    @unique
+  phone         String?
+  name          String
+  passwordHash  String?
+  role          UserRole  @default(RESIDENT_USER)
+  orgId         String
+  avatarUrl     String?
+  isActive      Boolean   @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  org           Organization @relation(fields: [orgId], references: [id])
+
+  assignedLeads     Lead[]     @relation("AssignedLeads")
+  createdLeads      Lead[]     @relation("CreatedLeads")
+  conductedVisits   SiteVisit[] @relation("ConductedVisits")
+  bookings          Booking[]
+  activities        LeadActivity[]
+  assignedTickets   HelpdeskTicket[] @relation("AssignedTickets")
+  createdTickets    HelpdeskTicket[] @relation("CreatedTickets")
+  ticketComments    TicketComment[]
+  createdTasks      ConstructionTask[] @relation("CreatedTasks")
+  assignedTasks     ConstructionTask[] @relation("AssignedTasks")
+  dprEntries        DailyProgressReport[]
+  raBillsCreated    RABill[] @relation("RABillCreator")
+  raBillsApproved   RABill[] @relation("RABillApprover")
+  purchaseOrders    PurchaseOrder[] @relation("POCreator")
+  poApprovals       PurchaseOrder[] @relation("POApprover")
+  auditLogs         AuditLog[]
+  notifications     Notification[]
+  discussions       Discussion[]
+  discussionReplies DiscussionReply[]
+  classifieds       Classified[]
+  broadcasts        Broadcast[]
+  broadcastReplies  BroadcastReply[]
+  broadcastReads    BroadcastRead[]
+  pushSubscriptions PushSubscription[]
+  savedReports  SavedReport[]
+
+  @@index([orgId])
+  @@index([role])
+  @@map("users")
+}
+
+model Project {
+  id            String        @id @default(cuid())
+  name          String
+  slug          String
+  type          ProjectType
+  status        ProjectStatus @default(UPCOMING)
+  orgId         String
+
+  address       String?
+  city          String        @default("Hyderabad")
+  state         String        @default("Telangana")
+  pincode       String?
+  latitude      Float?
+  longitude     Float?
+
+  reraNumber    String?
+  reraValidTill DateTime?
+  buildingPermitNumber String?
+
+  totalUnits    Int           @default(0)
+  totalArea     Float?
+  landArea      Float?
+  possessionDate DateTime?
+  projectStartDate DateTime?
+  completionDate   DateTime?
+
+  estimatedCost   BigInt?
+  gstRate         Float       @default(5.0)
+
+  description   String?
+  logoUrl       String?
+  brochureUrl   String?
+
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  org           Organization @relation(fields: [orgId], references: [id])
+  towers        Tower[]
+  leads         Lead[]
+  bookings      Booking[]
+  tenants       Tenant[]
+  leases        Lease[]
+  residents     Resident[]
+  notices       Notice[]
+  polls         Poll[]
+  events        Event[]
+  assets        Asset[]
+  tickets       HelpdeskTicket[]
+  tasks         ConstructionTask[]
+  dprs          DailyProgressReport[]
+  landParcels   LandParcel[]
+  approvals     ApprovalApplication[]
+  documents     DocumentFile[]
+  drawings      Drawing[]
+  boqItems      BOQItem[]
+  budgets       Budget[]
+  amenities     Amenity[]
+  discussions   Discussion[]
+  classifieds   Classified[]
+  rfqs          RequestForQuote[]
+  constructionPhotos ConstructionPhoto[]
+  broadcasts    Broadcast[]
+  camComponents CAMComponent[]
+  housekeepingTasks HousekeepingTask[]
+  gardeningTasks GardeningTask[]
+  wasteLogs     WasteLog[]
+
+  totalLeasableArea Float?
+
+  @@unique([orgId, slug])
+  @@index([orgId])
+  @@index([type])
+  @@map("projects")
+}
+
+model Tower {
+  id            String    @id @default(cuid())
+  name          String
+  projectId     String
+  floors        Int       @default(10)
+  unitsPerFloor Int       @default(10)
+
+  project       Project   @relation(fields: [projectId], references: [id])
+  units         Unit[]
+
+  @@unique([projectId, name])
+  @@map("towers")
+}
+
+model Unit {
+  id            String      @id @default(cuid())
+  unitNumber    String
+  towerId       String
+  floor         Int
+
+  bhk           BHKType?
+  superArea     Float?
+  carpetArea    Float?
+  balconyArea   Float?
+  facing        Facing?
+
+  unitType      CommercialUnitType?
+
+  basePrice     BigInt      @default(0)
+  currentPrice  BigInt      @default(0)
+  floorPremium  BigInt      @default(0)
+  facingPremium BigInt      @default(0)
+  cornerPremium BigInt      @default(0)
+  leaseRate     BigInt?
+  camRate       BigInt?
+
+  status        UnitStatus  @default(AVAILABLE)
+  parkingSlots  Int         @default(1)
+  parkingType   String?
+
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  tower         Tower       @relation(fields: [towerId], references: [id])
+  bookings      Booking[]
+  leases        Lease[]
+  residents     Resident[]
+  locks         UnitLock[]
+  priceRevisions PriceRevision[]
+
+  @@unique([towerId, unitNumber])
+  @@index([towerId])
+  @@index([status])
+  @@map("units")
+}
+
+model UnitLock {
+  id            String    @id @default(cuid())
+  unitId        String
+  lockedById    String
+  expiresAt     DateTime
+  reason        String?
+  createdAt     DateTime  @default(now())
+
+  unit          Unit      @relation(fields: [unitId], references: [id])
+
+  @@index([unitId])
+  @@index([expiresAt])
+  @@map("unit_locks")
+}
+
+model PriceRevision {
+  id            String    @id @default(cuid())
+  unitId        String
+  oldPrice      BigInt
+  newPrice      BigInt
+  reason        String
+  effectiveFrom DateTime  @default(now())
+  revisedById   String
+  createdAt     DateTime  @default(now())
+
+  unit          Unit      @relation(fields: [unitId], references: [id])
+
+  @@map("price_revisions")
+}
+
+// ============================================================
+// LEGAL & APPROVALS
+// ============================================================
+
+model LandParcel {
+  id            String    @id @default(cuid())
+  projectId     String
+  surveyNumber  String
+  extent        Float
+  extentUnit    String    @default("sqyds")
+  zoning        String?
+  village       String?
+  mandal        String?
+  district      String?
+  state         String    @default("Telangana")
+  gpsLat        Float?
+  gpsLng        Float?
+  landCost      BigInt?
+  stampDutyPaid BigInt?
+  registrationDate DateTime?
+
+  project       Project   @relation(fields: [projectId], references: [id])
+  owners        LandOwner[]
+
+  @@map("land_parcels")
+}
+
+model LandOwner {
+  id            String    @id @default(cuid())
+  landParcelId  String
+  name          String
+  ownershipPercent Float  @default(100)
+  phone         String?
+  aadhaar       String?
+  pan           String?
+
+  landParcel    LandParcel @relation(fields: [landParcelId], references: [id])
+
+  @@map("land_owners")
+}
+
+model ApprovalApplication {
+  id            String          @id @default(cuid())
+  projectId     String
+  authority     String
+  applicationType String
+  applicationNumber String?
+  status        ApprovalStatus  @default(PENDING)
+  submittedDate DateTime?
+  approvedDate  DateTime?
+  expiryDate    DateTime?
+  remarks       String?
+  documentUrl   String?
+
+  project       Project         @relation(fields: [projectId], references: [id])
+
+  @@map("approval_applications")
+}
+
+model DocumentFile {
+  id            String        @id @default(cuid())
+  projectId     String?
+  entityType    String?
+  entityId      String?
+  type          DocumentType
+  name          String
+  fileUrl       String
+  fileSize      Int?
+  mimeType      String?
+  uploadedById  String
+  version       Int           @default(1)
+
+  createdAt     DateTime      @default(now())
+
+  project       Project?      @relation(fields: [projectId], references: [id])
+
+  @@index([entityType, entityId])
+  @@map("document_files")
+}
+
+// ============================================================
+// DESIGN & PLANNING
+// ============================================================
+
+model Drawing {
+  id            String    @id @default(cuid())
+  projectId     String
+  title         String
+  category      String
+  version       Int       @default(1)
+  fileUrl       String
+  description   String?
+  uploadedById  String
+  approvedById  String?
+  approvedAt    DateTime?
+  status        ApprovalStatus @default(PENDING)
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  project       Project   @relation(fields: [projectId], references: [id])
+
+  @@map("drawings")
+}
+
+model BOQItem {
+  id            String    @id @default(cuid())
+  projectId     String
+  activity      String
+  description   String?
+  unit          String
+  quantity      Float
+  materialRate  BigInt    @default(0)
+  labourRate    BigInt    @default(0)
+  overheadRate  BigInt    @default(0)
+  totalRate     BigInt    @default(0)
+  totalAmount   BigInt    @default(0)
+  version       Int       @default(1)
+
+  project       Project   @relation(fields: [projectId], references: [id])
+
+  @@map("boq_items")
+}
+
+// ============================================================
+// CONSTRUCTION MANAGEMENT
+// ============================================================
+
+model ConstructionTask {
+  id            String      @id @default(cuid())
+  projectId     String
+  parentTaskId  String?
+  title         String
+  description   String?
+  stage         ConstructionStage?
+  status        TaskStatus  @default(NOT_STARTED)
+
+  assignedToId  String?
+  createdById   String
+
+  plannedStart  DateTime?
+  plannedEnd    DateTime?
+  actualStart   DateTime?
+  actualEnd     DateTime?
+  estimatedDays Int?
+
+  percentComplete Float     @default(0)
+  dependsOnId   String?
+  towerName     String?
+  floorNumber   Int?
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  project       Project     @relation(fields: [projectId], references: [id])
+  parentTask    ConstructionTask? @relation("SubTasks", fields: [parentTaskId], references: [id])
+  subTasks      ConstructionTask[] @relation("SubTasks")
+  assignedTo    User?       @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  createdBy     User        @relation("CreatedTasks", fields: [createdById], references: [id])
+  dependsOn     ConstructionTask? @relation("TaskDeps", fields: [dependsOnId], references: [id])
+  dependents    ConstructionTask[] @relation("TaskDeps")
+
+  @@index([projectId])
+  @@index([status])
+  @@map("construction_tasks")
+}
+
+model DailyProgressReport {
+  id            String    @id @default(cuid())
+  projectId     String
+  towerName     String?
+  reportDate    DateTime  @db.Date
+  createdById   String
+
+  weatherCondition String?
+  labourSkilled    Int     @default(0)
+  labourUnskilled  Int     @default(0)
+  remarks       String?
+
+  createdAt     DateTime  @default(now())
+
+  project       Project   @relation(fields: [projectId], references: [id])
+  createdBy     User      @relation(fields: [createdById], references: [id])
+  entries       DPREntry[]
+  photos        DPRPhoto[]
+
+  @@unique([projectId, towerName, reportDate])
+  @@map("daily_progress_reports")
+}
+
+model DPREntry {
+  id            String    @id @default(cuid())
+  dprId         String
+  activity      String
+  description   String?
+  percentComplete Float   @default(0)
+
+  dpr           DailyProgressReport @relation(fields: [dprId], references: [id])
+
+  @@map("dpr_entries")
+}
+
+model DPRPhoto {
+  id            String    @id @default(cuid())
+  dprId         String
+  photoUrl      String
+  caption       String?
+
+  dpr           DailyProgressReport @relation(fields: [dprId], references: [id])
+
+  @@map("dpr_photos")
+}
+
+model Contractor {
+  id            String    @id @default(cuid())
+  name          String
+  companyName   String?
+  trade         String
+  gstin         String?
+  pan           String?
+  phone         String
+  email         String?
+  address       String?
+  bankName      String?
+  bankAccount   String?
+  bankIfsc      String?
+  licenseNumber String?
+  rating        Float?    @default(0)
+  isActive      Boolean   @default(true)
+  orgId         String
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  workOrders    WorkOrder[]
+  raBills       RABill[]
+
+  @@map("contractors")
+}
+
+model WorkOrder {
+  id            String    @id @default(cuid())
+  workOrderNumber String  @unique
+  contractorId  String
+  projectId     String
+  scope         String
+  startDate     DateTime?
+  endDate       DateTime?
+  totalAmount   BigInt    @default(0)
+  retentionPercent Float  @default(5)
+  status        String    @default("ACTIVE")
+
+  createdAt     DateTime  @default(now())
+
+  contractor    Contractor @relation(fields: [contractorId], references: [id])
+  raBills       RABill[]
+
+  @@map("work_orders")
+}
+
+model RABill {
+  id            String      @id @default(cuid())
+  raBillNumber  String      @unique
+  workOrderId   String
+  contractorId  String
+  billPeriodStart DateTime
+  billPeriodEnd   DateTime
+  grossAmount   BigInt      @default(0)
+  retentionAmount BigInt    @default(0)
+  tdsAmount     BigInt      @default(0)
+  netPayable    BigInt      @default(0)
+  status        RABillStatus @default(DRAFT)
+
+  createdById   String
+  approvedById  String?
+  approvedAt    DateTime?
+  paidAt        DateTime?
+  remarks       String?
+
+  createdAt     DateTime    @default(now())
+
+  workOrder     WorkOrder   @relation(fields: [workOrderId], references: [id])
+  contractor    Contractor  @relation(fields: [contractorId], references: [id])
+  createdBy     User        @relation("RABillCreator", fields: [createdById], references: [id])
+  approvedBy    User?       @relation("RABillApprover", fields: [approvedById], references: [id])
+  items         RABillItem[]
+
+  @@map("ra_bills")
+}
+
+model RABillItem {
+  id            String    @id @default(cuid())
+  raBillId      String
+  description   String
+  unit          String
+  quantity      Float
+  rate          BigInt    @default(0)
+  amount        BigInt    @default(0)
+
+  raBill        RABill    @relation(fields: [raBillId], references: [id])
+
+  @@map("ra_bill_items")
+}
+
+model QualityInspection {
+  id            String    @id @default(cuid())
+  projectId     String
+  inspectionType String
+  towerName     String?
+  floor         Int?
+  inspectionDate DateTime
+  result        String
+  remarks       String?
+  certificateUrl String?
+  inspectedById String
+
+  createdAt     DateTime  @default(now())
+
+  @@map("quality_inspections")
+}
+
+model SafetyIncident {
+  id            String          @id @default(cuid())
+  projectId     String
+  incidentDate  DateTime
+  severity      IncidentSeverity
+  description   String
+  location      String?
+  injuredPerson String?
+  rootCause     String?
+  correctiveAction String?
+  photoUrl      String?
+  reportedById  String
+
+  createdAt     DateTime        @default(now())
+
+  @@map("safety_incidents")
+}
+
+model Snag {
+  id            String      @id @default(cuid())
+  projectId     String
+  unitId        String?
+  towerName     String?
+  floor         Int?
+  location      String
+  category      String
+  description   String
+  status        SnagStatus  @default(IDENTIFIED)
+  assignedTo    String?
+  photoUrl      String?
+  rectifiedPhotoUrl String?
+  identifiedDate DateTime   @default(now())
+  rectifiedDate  DateTime?
+  verifiedDate   DateTime?
+
+  @@map("snags")
+}
+
+// ============================================================
+// PROCUREMENT & STORE
+// ============================================================
+
+model Material {
+  id            String    @id @default(cuid())
+  name          String
+  category      String
+  unit          String
+  hsnCode       String?
+  reorderLevel  Float?
+  minOrderQty   Float?
+  orgId         String
+  isActive      Boolean   @default(true)
+
+  @@unique([orgId, name])
+  @@map("materials")
+}
+
+model PurchaseRequisition {
+  id            String    @id @default(cuid())
+  prNumber      String    @unique
+  projectId     String
+  requestedById String
+  status        ApprovalStatus @default(PENDING)
+  remarks       String?
+
+  createdAt     DateTime  @default(now())
+
+  items         PRItem[]
+
+  @@map("purchase_requisitions")
+}
+
+model PRItem {
+  id            String    @id @default(cuid())
+  prId          String
+  materialName  String
+  quantity      Float
+  unit          String
+  requiredBy    DateTime?
+  remarks       String?
+
+  pr            PurchaseRequisition @relation(fields: [prId], references: [id])
+
+  @@map("pr_items")
+}
+
+model Vendor {
+  id            String        @id @default(cuid())
+  name          String
+  companyName   String?
+  category      VendorCategory
+  gstin         String?
+  pan           String?
+  phone         String
+  email         String?
+  address       String?
+  city          String?
+  state         String?
+  bankName      String?
+  bankAccount   String?
+  bankIfsc      String?
+  isApproved    Boolean       @default(false)
+  isBlacklisted Boolean       @default(false)
+  blacklistReason String?
+  rating        Float?        @default(0)
+  orgId         String
+  isActive      Boolean       @default(true)
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  org           Organization  @relation(fields: [orgId], references: [id])
+  purchaseOrders PurchaseOrder[]
+  invoices      VendorInvoice[]
+  rateContracts RateContract[]
+  rfqResponses  RFQResponse[]
+  debitCreditNotes DebitCreditNote[]
+
+  @@index([orgId])
+  @@index([category])
+  @@map("vendors")
+}
+
+model PurchaseOrder {
+  id            String      @id @default(cuid())
+  poNumber      String      @unique
+  vendorId      String
+  projectId     String
+  status        POStatus    @default(DRAFT)
+
+  totalAmount   BigInt      @default(0)
+  gstAmount     BigInt      @default(0)
+  grandTotal    BigInt      @default(0)
+
+  advancePaid     BigInt      @default(0)
+  advancePercent  Float       @default(0)
+
+  deliveryDate  DateTime?
+  paymentTerms  String?
+  remarks       String?
+
+  createdById   String
+  approvedById  String?
+  approvedAt    DateTime?
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  vendor        Vendor      @relation(fields: [vendorId], references: [id])
+  createdBy     User        @relation("POCreator", fields: [createdById], references: [id])
+  approvedBy    User?       @relation("POApprover", fields: [approvedById], references: [id])
+  items         POItem[]
+  grns          GoodsReceivedNote[]
+  invoices      VendorInvoice[]
+
+  @@index([vendorId])
+  @@index([status])
+  @@map("purchase_orders")
+}
+
+model POItem {
+  id            String    @id @default(cuid())
+  poId          String
+  description   String
+  materialName  String?
+  quantity      Float
+  unit          String
+  unitPrice     BigInt    @default(0)
+  totalPrice    BigInt    @default(0)
+  receivedQty   Float     @default(0)
+
+  po            PurchaseOrder @relation(fields: [poId], references: [id])
+
+  @@map("po_items")
+}
+
+model GoodsReceivedNote {
+  id            String    @id @default(cuid())
+  grnNumber     String    @unique
+  poId          String
+  receivedDate  DateTime  @default(now())
+  receivedById  String
+  remarks       String?
+
+  po            PurchaseOrder @relation(fields: [poId], references: [id])
+  items         GRNItem[]
+
+  @@map("goods_received_notes")
+}
+
+model GRNItem {
+  id            String    @id @default(cuid())
+  grnId         String
+  description   String
+  orderedQty    Float
+  receivedQty   Float
+  acceptedQty   Float
+  rejectedQty   Float     @default(0)
+  rejectionReason String?
+
+  grn           GoodsReceivedNote @relation(fields: [grnId], references: [id])
+
+  @@map("grn_items")
+}
+
+model InventoryStock {
+  id            String    @id @default(cuid())
+  materialName  String
+  projectId     String
+  towerName     String?
+  storeLocation String    @default("Main Store")
+  openingStock  Float     @default(0)
+  received      Float     @default(0)
+  issued        Float     @default(0)
+  returned      Float     @default(0)
+  closingStock  Float     @default(0)
+  unit          String
+  lastUpdated   DateTime  @default(now())
+
+  @@unique([materialName, projectId, towerName, storeLocation])
+  @@map("inventory_stocks")
+}
+
+model MaterialIssue {
+  id            String    @id @default(cuid())
+  issueNumber   String    @unique
+  projectId     String
+  materialName  String
+  quantity      Float
+  unit          String
+  issuedTo      String
+  issuedById    String
+  workOrderId   String?
+  issueDate     DateTime  @default(now())
+  remarks       String?
+
+  @@map("material_issues")
+}
+
+model VendorInvoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  vendorId      String
+  poId          String?
+  projectId     String
+
+  invoiceDate   DateTime
+  dueDate       DateTime
+
+  amount        BigInt        @default(0)
+  gstAmount     BigInt        @default(0)
+  tdsAmount     BigInt        @default(0)
+  netPayable    BigInt        @default(0)
+
+  status        InvoiceStatus @default(PENDING)
+  paidAt        DateTime?
+  paymentRef    String?
+  remarks       String?
+  documentUrl   String?
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  vendor        Vendor        @relation(fields: [vendorId], references: [id])
+  po            PurchaseOrder? @relation(fields: [poId], references: [id])
+
+  @@index([vendorId])
+  @@index([status])
+  @@map("vendor_invoices")
+}
+
+// ============================================================
+// SALES CRM
+// ============================================================
+
+model ChannelPartner {
+  id            String    @id @default(cuid())
+  name          String
+  companyName   String?
+  reraNumber    String?
+  phone         String
+  email         String?
+  commissionPercent Float @default(2)
+  isActive      Boolean   @default(true)
+  orgId         String
+
+  leads         Lead[]
+
+  @@map("channel_partners")
+}
+
+model Lead {
+  id            String      @id @default(cuid())
+  name          String
+  email         String?
+  phone         String
+  source        LeadSource
+  status        LeadStatus  @default(NEW)
+
+  projectId     String
+  assignedToId  String?
+  createdById   String
+  channelPartnerId String?
+
+  interestedBHK BHKType?
+  interestedFloor String?
+  budget        BigInt?
+  score         Int         @default(0)
+
+  nextFollowUp  DateTime?
+  lostReason    LostReason?
+  lostRemarks   String?
+
+  remarks       String?
+
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  project       Project     @relation(fields: [projectId], references: [id])
+  assignedTo    User?       @relation("AssignedLeads", fields: [assignedToId], references: [id])
+  createdBy     User        @relation("CreatedLeads", fields: [createdById], references: [id])
+  channelPartner ChannelPartner? @relation(fields: [channelPartnerId], references: [id])
+  activities    LeadActivity[]
+  siteVisits    SiteVisit[]
+  bookings      Booking[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([assignedToId])
+  @@index([phone])
+  @@map("leads")
+}
+
+model LeadActivity {
+  id            String      @id @default(cuid())
+  leadId        String
+  type          ActivityType
+  title         String
+  body          String?
+  createdById   String
+  createdAt     DateTime    @default(now())
+
+  lead          Lead        @relation(fields: [leadId], references: [id])
+  createdBy     User        @relation(fields: [createdById], references: [id])
+
+  @@index([leadId])
+  @@map("lead_activities")
+}
+
+model SiteVisit {
+  id            String          @id @default(cuid())
+  leadId        String
+  scheduledAt   DateTime
+  status        SiteVisitStatus @default(SCHEDULED)
+  conductedById String?
+
+  interestLevel Int?
+  preferredUnits String?
+  objections    String?
+  feedback      String?
+  rating        Int?
+
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  lead          Lead            @relation(fields: [leadId], references: [id])
+  conductedBy   User?           @relation("ConductedVisits", fields: [conductedById], references: [id])
+
+  @@index([leadId])
+  @@map("site_visits")
+}
+
+model Booking {
+  id                String        @id @default(cuid())
+  bookingNumber     String        @unique
+  leadId            String
+  unitId            String
+  projectId         String
+  createdById       String
+  status            BookingStatus @default(INITIATED)
+
+  customerName      String
+  customerPhone     String
+  customerEmail     String?
+  customerPan       String?
+  customerAadhaar   String?
+  customerAddress   String?
+
+  agreementValue    BigInt        @default(0)
+  parkingCharge     BigInt        @default(0)
+  clubhouseCharge   BigInt        @default(0)
+  maintenanceDeposit BigInt       @default(0)
+  legalCharge       BigInt        @default(0)
+  stampDuty         BigInt        @default(0)
+  registrationFee   BigInt        @default(0)
+  gstAmount         BigInt        @default(0)
+  totalValue        BigInt        @default(0)
+
+  paymentPlanId     String?
+
+  loanRequired      Boolean       @default(false)
+  loanBank          String?
+  loanAmount        BigInt?
+  loanStatus        String?
+
+  cancelReason      String?
+  cancelledAt       DateTime?
+  refundAmount      BigInt?
+  refundStatus      String?
+
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  lead              Lead          @relation(fields: [leadId], references: [id])
+  unit              Unit          @relation(fields: [unitId], references: [id])
+  project           Project       @relation(fields: [projectId], references: [id])
+  createdBy         User          @relation(fields: [createdById], references: [id])
+  paymentPlan       PaymentPlan?  @relation(fields: [paymentPlanId], references: [id])
+  milestones        PaymentMilestone[]
+  payments          Payment[]
+  documents         BookingDocument[]
+  costSheet         CostSheet?
+
+  @@index([projectId])
+  @@index([status])
+  @@map("bookings")
+}
+
+model CostSheet {
+  id            String    @id @default(cuid())
+  bookingId     String    @unique
+
+  basePricePerSqft BigInt @default(0)
+  superArea     Float
+  baseAmount    BigInt    @default(0)
+  floorPremium  BigInt    @default(0)
+  facingPremium BigInt    @default(0)
+  cornerPremium BigInt    @default(0)
+  parkingCharge BigInt    @default(0)
+  clubhouseCharge BigInt  @default(0)
+  maintenanceDeposit BigInt @default(0)
+  legalCharge   BigInt    @default(0)
+  subtotal      BigInt    @default(0)
+  gstPercent    Float     @default(5)
+  gstAmount     BigInt    @default(0)
+  stampDutyPercent Float  @default(4)
+  stampDutyAmount BigInt  @default(0)
+  registrationFee BigInt  @default(0)
+  grandTotal    BigInt    @default(0)
+
+  booking       Booking   @relation(fields: [bookingId], references: [id])
+
+  @@map("cost_sheets")
+}
+
+model PaymentPlan {
+  id            String    @id @default(cuid())
+  name          String
+  description   String?
+  orgId         String
+  isActive      Boolean   @default(true)
+
+  templates     PaymentPlanTemplate[]
+  bookings      Booking[]
+
+  @@map("payment_plans")
+}
+
+model PaymentPlanTemplate {
+  id            String    @id @default(cuid())
+  paymentPlanId String
+  name          String
+  percentage    Float
+  dueAfterDays  Int?
+  constructionStage ConstructionStage?
+  sortOrder     Int       @default(0)
+
+  paymentPlan   PaymentPlan @relation(fields: [paymentPlanId], references: [id])
+
+  @@map("payment_plan_templates")
+}
+
+model PaymentMilestone {
+  id            String          @id @default(cuid())
+  bookingId     String
+  name          String
+  amount        BigInt          @default(0)
+  dueDate       DateTime?
+  status        MilestoneStatus @default(UPCOMING)
+  paidAmount    BigInt          @default(0)
+  sortOrder     Int             @default(0)
+
+  booking       Booking         @relation(fields: [bookingId], references: [id])
+  payments      Payment[]
+
+  @@index([bookingId])
+  @@map("payment_milestones")
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  bookingId         String
+  milestoneId       String?
+  amount            BigInt        @default(0)
+  method            PaymentMethod
+  status            PaymentStatus @default(PENDING)
+
+  razorpayOrderId   String?
+  razorpayPaymentId String?       @unique
+  razorpaySignature String?
+
+  reference         String?
+  bankName          String?
+  paymentDate       DateTime?
+
+  receiptNumber     String?       @unique
+  receiptUrl        String?
+
+  remarks           String?
+  createdAt         DateTime      @default(now())
+
+  booking           Booking       @relation(fields: [bookingId], references: [id])
+  milestone         PaymentMilestone? @relation(fields: [milestoneId], references: [id])
+
+  @@index([bookingId])
+  @@map("payments")
+}
+
+model BookingDocument {
+  id            String        @id @default(cuid())
+  bookingId     String
+  type          DocumentType
+  name          String
+  fileUrl       String
+  uploadedAt    DateTime      @default(now())
+
+  booking       Booking       @relation(fields: [bookingId], references: [id])
+
+  @@map("booking_documents")
+}
+
+// ============================================================
+// COMMERCIAL LEASING
+// ============================================================
+
+model Tenant {
+  id            String    @id @default(cuid())
+  companyName   String
+  gstin         String?
+  pan           String?
+  contactPerson String
+  phone         String
+  email         String?
+  address       String?
+  projectId     String
+  isActive      Boolean   @default(true)
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  project       Project   @relation(fields: [projectId], references: [id])
+  leases        Lease[]
+  invoices      LeaseInvoice[]
+  activities    TenantActivity[]
+
+  @@index([projectId])
+  @@map("tenants")
+}
+
+model TenantActivity {
+  id            String    @id @default(cuid())
+  tenantId      String
+  type          ActivityType
+  title         String
+  body          String?
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  tenant        Tenant    @relation(fields: [tenantId], references: [id])
+
+  @@map("tenant_activities")
+}
+
+model Lease {
+  id                String      @id @default(cuid())
+  leaseNumber       String      @unique
+  tenantId          String
+  unitId            String
+  projectId         String
+  status            LeaseStatus @default(DRAFT)
+
+  startDate         DateTime
+  endDate           DateTime
+  lockInMonths      Int         @default(12)
+
+  monthlyRent       BigInt      @default(0)
+  camCharge         BigInt      @default(0)
+  securityDeposit   BigInt      @default(0)
+
+  escalationPercent Float       @default(5)
+  escalationFreqMonths Int      @default(12)
+  lastEscalationDate DateTime?
+
+  renewalDate       DateTime?
+  terminationDate   DateTime?
+  terminationReason String?
+  noticePeriodDays  Int         @default(90)
+
+  agreementUrl      String?
+
+  hasPercentageRent  Boolean    @default(false)
+  percentageRate     Float?
+  revenueThreshold   BigInt?
+
+  fitOutStartDate    DateTime?
+  fitOutEndDate      DateTime?
+  isFitOutPeriod     Boolean    @default(false)
+
+  parkingSlots       Int        @default(0)
+  parkingRate        BigInt     @default(0)
+
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  tenant            Tenant      @relation(fields: [tenantId], references: [id])
+  unit              Unit        @relation(fields: [unitId], references: [id])
+  project           Project     @relation(fields: [projectId], references: [id])
+  invoices          LeaseInvoice[]
+  fitOutDeposits    FitOutDeposit[]
+
+  @@index([tenantId])
+  @@index([status])
+  @@map("leases")
+}
+
+model LeaseInvoice {
+  id            String            @id @default(cuid())
+  invoiceNumber String            @unique
+  leaseId       String
+  tenantId      String
+
+  month         Int
+  year          Int
+
+  rentAmount    BigInt            @default(0)
+  camAmount     BigInt            @default(0)
+  powerCharge   BigInt            @default(0)
+  waterCharge   BigInt            @default(0)
+  otherCharges  BigInt            @default(0)
+  subtotal      BigInt            @default(0)
+  gstOnRent     BigInt            @default(0)
+  gstOnCam      BigInt            @default(0)
+  totalGst      BigInt            @default(0)
+  tdsDeducted   BigInt            @default(0)
+  netPayable    BigInt            @default(0)
+
+  dueDate       DateTime
+  status        LeaseInvoiceStatus @default(GENERATED)
+  paidAt        DateTime?
+  paidAmount    BigInt            @default(0)
+  paymentRef    String?
+  lateInterest  BigInt            @default(0)
+
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  lease         Lease             @relation(fields: [leaseId], references: [id])
+  tenant        Tenant            @relation(fields: [tenantId], references: [id])
+  lineItems     LeaseInvoiceLineItem[]
+
+  @@unique([leaseId, month, year])
+  @@index([tenantId])
+  @@index([status])
+  @@map("lease_invoices")
+}
+
+// ============================================================
+// FINANCE
+// ============================================================
+
+model Budget {
+  id            String    @id @default(cuid())
+  projectId     String
+  category      String
+  financialYear String
+  allocatedAmount BigInt  @default(0)
+  spentAmount   BigInt    @default(0)
+
+  project       Project   @relation(fields: [projectId], references: [id])
+
+  @@unique([projectId, category, financialYear])
+  @@map("budgets")
+}
+
+model EscrowTransaction {
+  id            String    @id @default(cuid())
+  projectId     String
+  transactionDate DateTime
+  type          String
+  amount        BigInt    @default(0)
+  reference     String?
+  balance       BigInt    @default(0)
+  percentCompletion Float?
+  remarks       String?
+
+  createdAt     DateTime  @default(now())
+
+  @@map("escrow_transactions")
+}
+
+// ============================================================
+// HANDOVER & POSSESSION
+// ============================================================
+
+model HandoverChecklist {
+  id            String    @id @default(cuid())
+  unitId        String
+  projectId     String
+  inspectionDate DateTime?
+  inspectedById String?
+  overallStatus String    @default("PENDING")
+
+  items         HandoverChecklistItem[]
+
+  @@map("handover_checklists")
+}
+
+model HandoverChecklistItem {
+  id            String    @id @default(cuid())
+  checklistId   String
+  category      String
+  item          String
+  status        String    @default("NOT_CHECKED")
+  remarks       String?
+  photoUrl      String?
+
+  checklist     HandoverChecklist @relation(fields: [checklistId], references: [id])
+
+  @@map("handover_checklist_items")
+}
+
+model PossessionLetter {
+  id            String    @id @default(cuid())
+  bookingId     String
+  unitId        String
+  letterDate    DateTime
+  letterUrl     String?
+  possessionDate DateTime
+  isHandedOver  Boolean   @default(false)
+  handoverDate  DateTime?
+
+  createdAt     DateTime  @default(now())
+
+  @@map("possession_letters")
+}
+
+model UtilityConnection {
+  id            String    @id @default(cuid())
+  unitId        String
+  utilityType   String
+  meterNumber   String?
+  connectionId  String?
+  provider      String?
+  activatedDate DateTime?
+  status        String    @default("PENDING")
+
+  @@map("utility_connections")
+}
+
+// ============================================================
+// COMMUNITY MANAGEMENT
+// ============================================================
+
+model Resident {
+  id            String        @id @default(cuid())
+  name          String
+  email         String?
+  phone         String
+  unitId        String
+  projectId     String
+  type          ResidentType  @default(OWNER)
+
+  moveInDate    DateTime?
+  moveOutDate   DateTime?
+  isActive      Boolean       @default(true)
+
+  emergencyName  String?
+  emergencyPhone String?
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  unit          Unit          @relation(fields: [unitId], references: [id])
+  project       Project       @relation(fields: [projectId], references: [id])
+  vehicles      Vehicle[]
+  visitorEntries VisitorEntry[]
+  bills         MaintenanceBill[]
+  tickets       HelpdeskTicket[]
+  pollVotes     PollVote[]
+
+  @@index([projectId])
+  @@index([unitId])
+  @@map("residents")
+}
+
+model Vehicle {
+  id            String      @id @default(cuid())
+  residentId    String
+  type          VehicleType
+  number        String
+  make          String?
+  parkingSlot   String?
+  rfidTag       String?
+
+  resident      Resident    @relation(fields: [residentId], references: [id])
+
+  @@map("vehicles")
+}
+
+model ParkingSlot {
+  id            String    @id @default(cuid())
+  projectId     String
+  slotNumber    String
+  type          String
+  isAllocated   Boolean   @default(false)
+  allocatedTo   String?
+
+  @@unique([projectId, slotNumber])
+  @@map("parking_slots")
+}
+
+model VisitorEntry {
+  id            String        @id @default(cuid())
+  residentId    String?
+  projectId     String
+  visitorName   String
+  visitorPhone  String?
+  visitorCompany String?
+  purpose       VisitorPurpose
+  vehicleNumber    String?
+  deliveryProvider String?
+  cabProvider      String?
+  photoUrl         String?
+
+  status        VisitorStatus @default(EXPECTED)
+  preApproved   Boolean       @default(false)
+  approvedById  String?
+
+  expectedAt    DateTime?
+  checkIn       DateTime?
+  checkOut      DateTime?
+
+  guardId       String?
+  gateNumber    String?
+  remarks       String?
+  qrCode        String?
+
+  createdAt     DateTime      @default(now())
+
+  resident      Resident?     @relation(fields: [residentId], references: [id])
+
+  @@index([projectId])
+  @@index([status])
+  @@index([checkIn])
+  @@map("visitor_entries")
+}
+
+model DailyHelp {
+  id            String    @id @default(cuid())
+  name          String
+  phone         String
+  type          String
+  photoUrl      String?
+  aadhaarNumber String?
+  isVerified    Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  projectId     String
+
+  assignedUnits String[]
+  rating        Float?
+
+  attendance    DailyHelpAttendance[]
+
+  @@map("daily_help")
+}
+
+model DailyHelpAttendance {
+  id            String    @id @default(cuid())
+  dailyHelpId   String
+  date          DateTime  @db.Date
+  checkIn       DateTime?
+  checkOut      DateTime?
+  isOnLeave     Boolean   @default(false)
+  markedById    String?
+
+  dailyHelp     DailyHelp @relation(fields: [dailyHelpId], references: [id])
+
+  @@unique([dailyHelpId, date])
+  @@map("daily_help_attendance")
+}
+
+model Notice {
+  id            String        @id @default(cuid())
+  projectId     String
+  title         String
+  body          String
+  type          NoticeType    @default(GENERAL)
+  priority      NoticePriority @default(MEDIUM)
+  createdById   String
+
+  publishAt     DateTime      @default(now())
+  expiresAt     DateTime?
+  isPinned      Boolean       @default(false)
+
+  attachmentUrl String?
+
+  createdAt     DateTime      @default(now())
+
+  project       Project       @relation(fields: [projectId], references: [id])
+
+  @@index([projectId])
+  @@map("notices")
+}
+
+model Poll {
+  id            String    @id @default(cuid())
+  projectId     String
+  question      String
+  description   String?
+  isSecret      Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  endsAt        DateTime?
+  createdById   String
+
+  createdAt     DateTime  @default(now())
+
+  project       Project   @relation(fields: [projectId], references: [id])
+  options       PollOption[]
+  votes         PollVote[]
+
+  @@map("polls")
+}
+
+model PollOption {
+  id            String    @id @default(cuid())
+  pollId        String
+  text          String
+  voteCount     Int       @default(0)
+
+  poll          Poll      @relation(fields: [pollId], references: [id])
+  votes         PollVote[]
+
+  @@map("poll_options")
+}
+
+model PollVote {
+  id            String    @id @default(cuid())
+  pollId        String
+  optionId      String
+  residentId    String
+  unitId        String
+
+  createdAt     DateTime  @default(now())
+
+  poll          Poll       @relation(fields: [pollId], references: [id])
+  option        PollOption @relation(fields: [optionId], references: [id])
+  resident      Resident   @relation(fields: [residentId], references: [id])
+
+  @@unique([pollId, unitId])
+  @@map("poll_votes")
+}
+
+model Event {
+  id              String    @id @default(cuid())
+  projectId       String
+  title           String
+  description     String?
+  location        String?
+  startDate       DateTime
+  endDate         DateTime?
+  isAllDay        Boolean   @default(false)
+  createdById     String
+  fee             BigInt    @default(0)
+  maxParticipants Int?
+
+  project         Project   @relation(fields: [projectId], references: [id])
+  registrations   EventRegistration[]
+
+  @@map("events")
+}
+
+// ============================================================
+// MAINTENANCE BILLING
+// ============================================================
+
+model MaintenanceBill {
+  id              String      @id @default(cuid())
+  billNumber      String      @unique
+  residentId      String
+  projectId       String
+
+  month           Int
+  year            Int
+
+  camCharge       BigInt      @default(0)
+  corpusFund      BigInt      @default(0)
+  sinkingFund     BigInt      @default(0)
+  waterCharge     BigInt      @default(0)
+  powerCharge     BigInt      @default(0)
+  parkingCharge   BigInt      @default(0)
+  clubCharge      BigInt      @default(0)
+  nonOccupancyCharge BigInt   @default(0)
+  otherCharges    BigInt      @default(0)
+
+  subtotal        BigInt      @default(0)
+  penaltyAmount   BigInt      @default(0)
+  interestAmount  BigInt      @default(0)
+  totalAmount     BigInt      @default(0)
+
+  dueDate         DateTime
+  status          BillStatus  @default(GENERATED)
+  paidAmount      BigInt      @default(0)
+  paidAt          DateTime?
+  paymentRef      String?
+
+  waivedAmount    BigInt      @default(0)
+  waivedById      String?
+  waiverReason    String?
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  resident        Resident    @relation(fields: [residentId], references: [id])
+  lineItems       BillLineItem[]
+
+  @@unique([residentId, month, year])
+  @@index([projectId])
+  @@index([status])
+  @@map("maintenance_bills")
+}
+
+// ============================================================
+// FACILITY MANAGEMENT
+// ============================================================
+
+model Amenity {
+  id            String    @id @default(cuid())
+  projectId     String
+  name          String
+  description   String?
+  maxCapacity   Int?
+  bookingCharge BigInt    @default(0)
+  isBookable    Boolean   @default(true)
+  isActive      Boolean   @default(true)
+
+  opensAt       String?
+  closesAt      String?
+  slotDurationMinutes Int @default(60)
+  advanceBookingDays  Int @default(7)
+
+  project       Project   @relation(fields: [projectId], references: [id])
+  bookings      FacilityBooking[]
+
+  @@map("amenities")
+}
+
+model FacilityBooking {
+  id            String    @id @default(cuid())
+  amenityId     String
+  residentId    String
+  bookingDate   DateTime  @db.Date
+  startTime     String
+  endTime       String
+
+  status        String    @default("CONFIRMED")
+  amount        BigInt    @default(0)
+  isPaid        Boolean   @default(false)
+  paymentId     String?
+  paymentStatus String    @default("PENDING")
+
+  remarks       String?
+  createdAt     DateTime  @default(now())
+
+  amenity       Amenity   @relation(fields: [amenityId], references: [id])
+
+  @@unique([amenityId, bookingDate, startTime])
+  @@map("facility_bookings")
+}
+
+model Asset {
+  id            String      @id @default(cuid())
+  name          String
+  assetCode     String?     @unique
+  projectId     String
+  category      AssetCategory
+  location      String?
+  make          String?
+  model         String?
+  serialNumber  String?
+
+  status        AssetStatus @default(OPERATIONAL)
+
+  purchaseDate  DateTime?
+  purchaseCost  BigInt?
+  warrantyExpiry DateTime?
+
+  lastServiceDate DateTime?
+  nextServiceDate DateTime?
+
+  amcVendor     String?
+  amcStartDate  DateTime?
+  amcEndDate    DateTime?
+  amcCost       BigInt?
+
+  qrCode        String?
+  photoUrl      String?
+
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  project       Project     @relation(fields: [projectId], references: [id])
+  maintenanceLogs AssetMaintenanceLog[]
+  tickets       HelpdeskTicket[]
+
+  @@index([projectId])
+  @@index([category])
+  @@map("assets")
+}
+
+model AssetMaintenanceLog {
+  id            String          @id @default(cuid())
+  assetId       String
+  type          MaintenanceType
+  description   String
+  cost          BigInt          @default(0)
+  performedBy   String
+  performedDate DateTime        @default(now())
+  nextDueDate   DateTime?
+  remarks       String?
+  documentUrl   String?
+
+  asset         Asset           @relation(fields: [assetId], references: [id])
+
+  @@map("asset_maintenance_logs")
+}
+
+model HelpdeskTicket {
+  id            String          @id @default(cuid())
+  ticketNumber  String          @unique
+  projectId     String
+
+  residentId    String?
+  tenantId      String?
+  createdById   String
+
+  category      TicketCategory
+  priority      TicketPriority  @default(MEDIUM)
+  subject       String
+  description   String
+  photoUrl      String?
+  location      String?
+
+  assignedToId  String?
+  assetId       String?
+
+  status        TicketStatus    @default(OPEN)
+
+  slaDueAt      DateTime?
+  slaBreached   Boolean         @default(false)
+
+  resolvedAt    DateTime?
+  closedAt      DateTime?
+  resolvedById  String?
+  resolutionNotes String?
+  resolvedPhotoUrl String?
+
+  materialCost  BigInt          @default(0)
+  labourCost    BigInt          @default(0)
+  totalCost     BigInt          @default(0)
+
+  rating        Int?
+  feedback      String?
+
+  reopenedAt    DateTime?
+  reopenCount   Int             @default(0)
+
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  project       Project         @relation(fields: [projectId], references: [id])
+  resident      Resident?       @relation(fields: [residentId], references: [id])
+  assignedTo    User?           @relation("AssignedTickets", fields: [assignedToId], references: [id])
+  createdBy     User            @relation("CreatedTickets", fields: [createdById], references: [id])
+  asset         Asset?          @relation(fields: [assetId], references: [id])
+  comments      TicketComment[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([priority])
+  @@index([assignedToId])
+  @@map("helpdesk_tickets")
+}
+
+model TicketComment {
+  id            String    @id @default(cuid())
+  ticketId      String
+  body          String
+  authorId      String
+  isInternal    Boolean   @default(false)
+  photoUrl      String?
+
+  createdAt     DateTime  @default(now())
+
+  ticket        HelpdeskTicket @relation(fields: [ticketId], references: [id])
+  author        User      @relation(fields: [authorId], references: [id])
+
+  @@index([ticketId])
+  @@map("ticket_comments")
+}
+
+// ============================================================
+// GUARD & PATROL
+// ============================================================
+
+model PatrolCheckpoint {
+  id            String    @id @default(cuid())
+  projectId     String
+  name          String
+  qrCode        String    @unique
+  location      String?
+  sortOrder     Int       @default(0)
+
+  @@map("patrol_checkpoints")
+}
+
+model PatrolLog {
+  id            String    @id @default(cuid())
+  projectId     String
+  guardId       String
+  checkpointId  String
+  scannedAt     DateTime  @default(now())
+  latitude      Float?
+  longitude     Float?
+  remarks       String?
+  photoUrl      String?
+
+  @@index([projectId])
+  @@index([guardId])
+  @@map("patrol_logs")
+}
+
+model GuardIncident {
+  id            String    @id @default(cuid())
+  projectId     String
+  guardId       String
+  incidentDate  DateTime  @default(now())
+  type          String
+  description   String
+  location      String?
+  photoUrl      String?
+  actionTaken   String?
+
+  @@map("guard_incidents")
+}
+
+// ============================================================
+// UTILITIES & ENERGY
+// ============================================================
+
+model UtilityMeter {
+  id            String    @id @default(cuid())
+  projectId     String
+  unitId        String?
+  tenantId      String?
+  meterNumber   String
+  meterType     String
+  location      String?
+  ratePerUnit   BigInt    @default(0)
+
+  readings      MeterReading[]
+
+  @@unique([projectId, meterNumber])
+  @@map("utility_meters")
+}
+
+model MeterReading {
+  id            String    @id @default(cuid())
+  meterId       String
+  readingDate   DateTime  @db.Date
+  previousReading Float
+  currentReading  Float
+  consumption   Float
+  unit          String
+
+  meter         UtilityMeter @relation(fields: [meterId], references: [id])
+
+  @@unique([meterId, readingDate])
+  @@map("meter_readings")
+}
+
+model DGFuelLog {
+  id            String    @id @default(cuid())
+  projectId     String
+  fillDate      DateTime
+  litres        Float
+  costPerLitre  BigInt    @default(0)
+  totalCost     BigInt    @default(0)
+  runningHours  Float?
+  vendor        String?
+  remarks       String?
+
+  @@map("dg_fuel_logs")
+}
+
+// ============================================================
+// HR & STAFF
+// ============================================================
+
+model Employee {
+  id            String    @id @default(cuid())
+  name          String
+  phone         String
+  email         String?
+  designation   String
+  department    String?
+  projectId     String
+  employeeType  String    @default("CONTRACT")
+
+  joiningDate   DateTime?
+  salary        BigInt    @default(0)
+  bankAccount   String?
+  bankIfsc      String?
+  aadhaar       String?
+  pan           String?
+
+  shiftId       String?
+  isActive      Boolean   @default(true)
+
+  createdAt     DateTime  @default(now())
+
+  attendances   EmployeeAttendance[]
+  payrollRecords PayrollRecord[]
+
+  @@map("employees")
+}
+
+model Shift {
+  id            String    @id @default(cuid())
+  name          String
+  startTime     String
+  endTime       String
+  projectId     String
+
+  @@map("shifts")
+}
+
+model EmployeeAttendance {
+  id            String    @id @default(cuid())
+  employeeId    String
+  date          DateTime  @db.Date
+  checkIn       DateTime?
+  checkOut      DateTime?
+  status        String    @default("PRESENT")
+  overtimeHours Float     @default(0)
+
+  employee      Employee  @relation(fields: [employeeId], references: [id])
+
+  @@unique([employeeId, date])
+  @@map("employee_attendance")
+}
+
+model LeaveRequest {
+  id            String    @id @default(cuid())
+  employeeId    String
+  leaveType     String
+  startDate     DateTime  @db.Date
+  endDate       DateTime  @db.Date
+  days          Float
+  reason        String?
+  status        ApprovalStatus @default(PENDING)
+  approvedById  String?
+
+  createdAt     DateTime  @default(now())
+
+  @@map("leave_requests")
+}
+
+// ============================================================
+// SYSTEM
+// ============================================================
+
+model AuditLog {
+  id            String    @id @default(cuid())
+  userId        String
+  action        String
+  entity        String
+  entityId      String
+  oldValue      Json?
+  newValue      Json?
+  ipAddress     String?
+
+  createdAt     DateTime  @default(now())
+
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id            String    @id @default(cuid())
+  userId        String
+  type          String
+  title         String
+  body          String?
+  link          String?
+  isRead        Boolean   @default(false)
+
+  createdAt     DateTime  @default(now())
+
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+// ============================================================
+// BILLING LINE ITEMS
+// ============================================================
+
+model BillLineItem {
+  id                String    @id @default(cuid())
+  maintenanceBillId String
+  chargeHead        String
+  description       String?
+  amount            BigInt    @default(0)
+
+  bill              MaintenanceBill @relation(fields: [maintenanceBillId], references: [id])
+
+  @@index([maintenanceBillId])
+  @@map("bill_line_items")
+}
+
+// ============================================================
+// COMMUNITY FORUM
+// ============================================================
+
+enum DiscussionCategory {
+  GENERAL
+  COMPLAINT
+  SUGGESTION
+  LOST_AND_FOUND
+  RECOMMENDATION
+  EVENT
+}
+
+model Discussion {
+  id            String              @id @default(cuid())
+  title         String
+  body          String
+  category      DiscussionCategory  @default(GENERAL)
+  authorId      String
+  projectId     String
+  isPinned      Boolean             @default(false)
+
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  author        User                @relation(fields: [authorId], references: [id])
+  project       Project             @relation(fields: [projectId], references: [id])
+  replies       DiscussionReply[]
+
+  @@index([projectId])
+  @@index([authorId])
+  @@map("discussions")
+}
+
+model DiscussionReply {
+  id            String    @id @default(cuid())
+  discussionId  String
+  body          String
+  authorId      String
+  upvotes       Int       @default(0)
+
+  createdAt     DateTime  @default(now())
+
+  discussion    Discussion @relation(fields: [discussionId], references: [id])
+  author        User       @relation(fields: [authorId], references: [id])
+
+  @@index([discussionId])
+  @@map("discussion_replies")
+}
+
+// ============================================================
+// CLASSIFIEDS / MARKETPLACE
+// ============================================================
+
+enum ClassifiedStatus {
+  ACTIVE
+  SOLD
+  EXPIRED
+}
+
+enum ClassifiedCategory {
+  FURNITURE
+  ELECTRONICS
+  VEHICLE
+  BOOKS
+  CLOTHING
+  SERVICES
+  RENTAL
+  OTHER
+}
+
+model Classified {
+  id            String              @id @default(cuid())
+  title         String
+  description   String
+  price         BigInt              @default(0)
+  category      ClassifiedCategory  @default(OTHER)
+  photoUrls     String[]
+  sellerId      String
+  projectId     String
+  status        ClassifiedStatus    @default(ACTIVE)
+  expiresAt     DateTime?
+
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  seller        User                @relation(fields: [sellerId], references: [id])
+  project       Project             @relation(fields: [projectId], references: [id])
+
+  @@index([projectId])
+  @@index([sellerId])
+  @@map("classifieds")
+}
+
+// ============================================================
+// PROCUREMENT: RATE CONTRACTS & RFQ
+// ============================================================
+
+enum RateContractStatus {
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+model RateContract {
+  id            String              @id @default(cuid())
+  vendorId      String
+  materialName  String
+  agreedRate    BigInt              @default(0)
+  validFrom     DateTime
+  validTo       DateTime
+  terms         String?
+  status        RateContractStatus  @default(ACTIVE)
+
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  vendor        Vendor              @relation(fields: [vendorId], references: [id])
+
+  @@index([vendorId])
+  @@map("rate_contracts")
+}
+
+enum RFQStatus {
+  DRAFT
+  SENT
+  RESPONSES_RECEIVED
+  CLOSED
+  AWARDED
+}
+
+model RequestForQuote {
+  id            String      @id @default(cuid())
+  projectId     String
+  materialName  String
+  quantity      Float
+  unit          String      @default("units")
+  status        RFQStatus   @default(DRAFT)
+  dueDate       DateTime?
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  project       Project     @relation(fields: [projectId], references: [id])
+  responses     RFQResponse[]
+
+  @@index([projectId])
+  @@map("request_for_quotes")
+}
+
+model RFQResponse {
+  id            String    @id @default(cuid())
+  rfqId         String
+  vendorId      String
+  quotedRate    BigInt    @default(0)
+  deliveryDays  Int       @default(0)
+  remarks       String?
+
+  quotedAt      DateTime  @default(now())
+
+  rfq           RequestForQuote @relation(fields: [rfqId], references: [id])
+  vendor        Vendor          @relation(fields: [vendorId], references: [id])
+
+  @@index([rfqId])
+  @@map("rfq_responses")
+}
+
+// ============================================================
+// CONSTRUCTION PHOTOS
+// ============================================================
+
+model ConstructionPhoto {
+  id            String    @id @default(cuid())
+  projectId     String
+  towerName     String?
+  floor         Int?
+  direction     String?
+  photoUrl      String
+  description   String?
+  takenAt       DateTime  @default(now())
+
+  createdAt     DateTime  @default(now())
+
+  project       Project   @relation(fields: [projectId], references: [id])
+
+  @@index([projectId])
+  @@map("construction_photos")
+}
+
+// ============================================================
+// BROADCAST CHAT
+// ============================================================
+
+model Broadcast {
+  id            String    @id @default(cuid())
+  projectId     String
+  authorId      String
+  title         String
+  body          String
+  isPinned      Boolean   @default(false)
+
+  createdAt     DateTime  @default(now())
+
+  author        User      @relation(fields: [authorId], references: [id])
+  project       Project   @relation(fields: [projectId], references: [id])
+  replies       BroadcastReply[]
+  reads         BroadcastRead[]
+
+  @@index([projectId])
+  @@map("broadcasts")
+}
+
+model BroadcastReply {
+  id            String    @id @default(cuid())
+  broadcastId   String
+  authorId      String
+  body          String
+
+  createdAt     DateTime  @default(now())
+
+  broadcast     Broadcast @relation(fields: [broadcastId], references: [id])
+  author        User      @relation(fields: [authorId], references: [id])
+
+  @@index([broadcastId])
+  @@map("broadcast_replies")
+}
+
+model BroadcastRead {
+  id            String    @id @default(cuid())
+  broadcastId   String
+  userId        String
+  readAt        DateTime  @default(now())
+
+  broadcast     Broadcast @relation(fields: [broadcastId], references: [id])
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@unique([broadcastId, userId])
+  @@map("broadcast_reads")
+}
+
+// ============================================================
+// SMS LOG
+// ============================================================
+
+model SMSLog {
+  id            String    @id @default(cuid())
+  phone         String
+  message       String
+  status        String    @default("PENDING")
+  provider      String    @default("MSG91")
+  errorMessage  String?
+
+  sentAt        DateTime  @default(now())
+
+  @@map("sms_logs")
+}
+
+// ============================================================
+// PUSH SUBSCRIPTIONS
+// ============================================================
+
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String
+  endpoint      String
+  p256dh        String
+  auth          String
+
+  createdAt     DateTime  @default(now())
+
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@unique([userId, endpoint])
+  @@map("push_subscriptions")
+}
+
+// ============================================================
+// PAYROLL
+// ============================================================
+
+model PayrollRecord {
+  id              String    @id @default(cuid())
+  employeeId      String
+  month           Int
+  year            Int
+
+  basicSalary     BigInt    @default(0)
+  da              BigInt    @default(0)
+  hra             BigInt    @default(0)
+  conveyance      BigInt    @default(0)
+  otHours         Float     @default(0)
+  otRate          BigInt    @default(0)
+  otAmount        BigInt    @default(0)
+  grossEarnings   BigInt    @default(0)
+
+  pfEmployee      BigInt    @default(0)
+  pfEmployer      BigInt    @default(0)
+  esiEmployee     BigInt    @default(0)
+  esiEmployer     BigInt    @default(0)
+  professionalTax BigInt    @default(0)
+  tds             BigInt    @default(0)
+  otherDeductions BigInt    @default(0)
+  totalDeductions BigInt    @default(0)
+
+  netPayable      BigInt    @default(0)
+
+  status          String    @default("DRAFT")
+  paidAt          DateTime?
+  paymentRef      String?
+
+  daysPresent     Int       @default(0)
+  daysAbsent      Int       @default(0)
+  daysLeave       Int       @default(0)
+
+  employee        Employee  @relation(fields: [employeeId], references: [id])
+
+  createdAt       DateTime  @default(now())
+
+  @@unique([employeeId, month, year])
+  @@map("payroll_records")
+}
+
+// ============================================================
+// DEBIT / CREDIT NOTES
+// ============================================================
+
+model DebitCreditNote {
+  id            String    @id @default(cuid())
+  noteNumber    String    @unique
+  type          String
+  vendorId      String
+  invoiceId     String?
+  projectId     String
+
+  reason        String
+  amount        BigInt    @default(0)
+  gstAmount     BigInt    @default(0)
+  totalAmount   BigInt    @default(0)
+
+  status        String    @default("DRAFT")
+
+  createdById   String
+  approvedById  String?
+
+  createdAt     DateTime  @default(now())
+
+  vendor        Vendor    @relation(fields: [vendorId], references: [id])
+
+  @@index([vendorId])
+  @@index([projectId])
+  @@map("debit_credit_notes")
+}
+
+// ============================================================
+// SCHEDULED & SAVED REPORTS
+// ============================================================
+
+model ScheduledReport {
+  id            String    @id @default(cuid())
+  name          String
+  reportType    String
+  frequency     String
+  recipients    String[]
+  projectId     String?
+  isActive      Boolean   @default(true)
+  lastSentAt    DateTime?
+  nextSendAt    DateTime?
+
+  createdAt     DateTime  @default(now())
+
+  @@map("scheduled_reports")
+}
+
+model SavedReport {
+  id            String    @id @default(cuid())
+  name          String
+  entity        String
+  columns       String[]
+  filters       Json?
+  groupBy       String?
+  aggregates    Json?
+  sortField     String?
+  sortDirection String    @default("ASC")
+  userId        String
+  orgId         String
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@map("saved_reports")
+}
+
+// ============================================================
+// CASH-IN-HAND MANAGEMENT (RESTRICTED)
+// ============================================================
+
+enum CashTransactionType {
+  CASH_IN
+  CASH_OUT
+  TRANSFER_TO_BANK
+  TRANSFER_FROM_BANK
+}
+
+enum CashCategory {
+  CONTRACTOR_ADVANCE
+  CONTRACTOR_PAYMENT
+  SITE_PETTY_CASH
+  CUSTOMER_TOKEN
+  CUSTOMER_BOOKING
+  LAND_PAYMENT
+  LAND_BROKERAGE
+  MATERIAL_PURCHASE
+  LABOUR_PAYMENT
+  GOVERNMENT_FEES
+  OFFICE_EXPENSE
+  BANK_DEPOSIT
+  BANK_WITHDRAWAL
+  OTHER
+}
+
+enum CashPermission {
+  FULL_ACCESS
+  VIEW_ONLY
+  APPROVE_ONLY
+}
+
+model CashLedger {
+  id              String              @id @default(cuid())
+  orgId           String
+  transactionDate DateTime
+  type            CashTransactionType
+  category        CashCategory
+
+  partyName       String
+  partyPhone      String?
+  projectId       String?
+
+  cashIn          BigInt              @default(0)
+  cashOut         BigInt              @default(0)
+  runningBalance  BigInt              @default(0)
+
+  description     String
+  reference       String?
+
+  formalizedAt    DateTime?
+  formalEntryRef  String?
+  isFormalised    Boolean             @default(false)
+
+  photoUrl        String?
+  documentUrl     String?
+  witnessName     String?
+
+  createdById     String
+  approvedById    String?
+  isApproved      Boolean             @default(false)
+
+  notes           String?
+
+  isDeleted       Boolean             @default(false)
+  deletedById     String?
+  deletedAt       DateTime?
+  deleteReason    String?
+
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([orgId])
+  @@index([type])
+  @@index([transactionDate])
+  @@map("cash_ledger")
+}
+
+model CashAccessGrant {
+  id            String          @id @default(cuid())
+  orgId         String
+  userId        String          @unique
+  grantedById   String
+  permission    CashPermission
+
+  pinHash       String
+  pinFailures   Int             @default(0)
+  pinLockedUntil DateTime?
+  lastPinEntry  DateTime?
+
+  isActive      Boolean         @default(true)
+  grantedAt     DateTime        @default(now())
+  revokedAt     DateTime?
+  revokedById   String?
+
+  @@index([orgId])
+  @@map("cash_access_grants")
+}
+
+model CashAuditLog {
+  id            String    @id @default(cuid())
+  orgId         String
+  userId        String
+  action        String
+  entityId      String?
+  details       String?
+  ipAddress     String?
+
+  createdAt     DateTime  @default(now())
+
+  @@index([orgId])
+  @@index([userId])
+  @@map("cash_audit_logs")
+}
+
+model PettyCashImprest {
+  id              String    @id @default(cuid())
+  orgId           String
+  projectId       String
+  heldById        String
+
+  imprestAmount   BigInt    @default(0)
+  currentBalance  BigInt    @default(0)
+
+  lastReplenishedAt DateTime?
+  lastSettledAt     DateTime?
+
+  status          String    @default("ACTIVE")
+
+  expenses        PettyCashExpense[]
+
+  @@unique([orgId, projectId, heldById])
+  @@map("petty_cash_imprest")
+}
+
+model PettyCashExpense {
+  id            String    @id @default(cuid())
+  imprestId     String
+  date          DateTime
+  description   String
+  amount        BigInt    @default(0)
+  category      String
+  receiptUrl    String?
+
+  approvedById  String?
+  isApproved    Boolean   @default(false)
+
+  createdAt     DateTime  @default(now())
+
+  imprest       PettyCashImprest @relation(fields: [imprestId], references: [id])
+
+  @@map("petty_cash_expenses")
+}
+
+// ============================================================
+// LICENSE & SUBSCRIPTION SYSTEM
+// ============================================================
+
+model SubscriptionInvoice {
+  id              String             @id @default(cuid())
+  orgId           String
+  invoiceNumber   String             @unique
+
+  plan            SubscriptionPlan
+  billingCycle    BillingCycle
+
+  unitCount       Int
+  ratePerUnit     BigInt
+  months          Int                @default(1)
+
+  subtotal        BigInt             @default(0)
+  gstAmount       BigInt             @default(0)
+  totalAmount     BigInt             @default(0)
+
+  dueDate         DateTime
+  status          String             @default("PENDING")
+  paidAt          DateTime?
+  paymentMethod   String?
+  paymentRef      String?
+  razorpayOrderId String?
+
+  createdAt       DateTime           @default(now())
+
+  org             Organization       @relation(fields: [orgId], references: [id])
+
+  @@map("subscription_invoices")
+}
+
+model FeatureUsage {
+  id            String    @id @default(cuid())
+  orgId         String
+  feature       String
+  month         Int
+  year          Int
+  count         Int       @default(0)
+  limit         Int       @default(0)
+
+  @@unique([orgId, feature, month, year])
+  @@map("feature_usage")
+}
+
+model LicenseKey {
+  id            String             @id @default(cuid())
+  orgId         String
+  key           String             @unique
+  plan          SubscriptionPlan
+  issuedAt      DateTime           @default(now())
+  expiresAt     DateTime
+  isActive      Boolean            @default(true)
+  activatedAt   DateTime?
+  machineId     String?
+
+  org           Organization       @relation(fields: [orgId], references: [id])
+
+  @@map("license_keys")
+}
+
+// ─── CAM ENGINE ───────────────────────────────────────────────
+
+model CAMComponent {
+  id              String   @id @default(cuid())
+  projectId       String
+  name            String
+  description     String?
+  monthlyCost     BigInt   @default(0)
+  annualBudget    BigInt   @default(0)
+  allocationMethod String  @default("BY_SQFT")
+  fixedAmount     BigInt?
+  isRecoverable   Boolean  @default(true)
+  vendorCategory  String?
+  applicableTenantIds String[]
+  sortOrder       Int      @default(0)
+  isActive        Boolean  @default(true)
+
+  project         Project  @relation(fields: [projectId], references: [id])
+  actuals         CAMActual[]
+
+  @@unique([projectId, name])
+  @@map("cam_components")
+}
+
+model CAMActual {
+  id              String   @id @default(cuid())
+  componentId     String
+  month           Int
+  year            Int
+  actualAmount    BigInt   @default(0)
+  vendorInvoiceId String?
+  remarks         String?
+
+  component       CAMComponent @relation(fields: [componentId], references: [id])
+
+  @@unique([componentId, month, year])
+  @@map("cam_actuals")
+}
+
+model CAMReconciliation {
+  id              String   @id @default(cuid())
+  projectId       String
+  financialYear   String
+  totalEstimated  BigInt   @default(0)
+  totalActual     BigInt   @default(0)
+  variance        BigInt   @default(0)
+  status          String   @default("DRAFT")
+  generatedAt     DateTime?
+
+  @@unique([projectId, financialYear])
+  @@map("cam_reconciliations")
+}
+
+// ─── LEASE INVOICE LINE ITEMS ────────────────────────────────
+
+model LeaseInvoiceLineItem {
+  id              String   @id @default(cuid())
+  invoiceId       String
+  category        String
+  description     String
+  amount          BigInt   @default(0)
+  gstRate         Float?
+  gstAmount       BigInt   @default(0)
+
+  invoice         LeaseInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@map("lease_invoice_line_items")
+}
+
+// ─── SOFT SERVICES ───────────────────────────────────────────
+
+model HousekeepingTask {
+  id            String   @id @default(cuid())
+  projectId     String
+  area          String
+  taskName      String
+  frequency     String
+  shift         String?
+  assignedTo    String?
+  isActive      Boolean  @default(true)
+
+  project       Project  @relation(fields: [projectId], references: [id])
+  completions   HousekeepingCompletion[]
+
+  @@map("housekeeping_tasks")
+}
+
+model HousekeepingCompletion {
+  id            String   @id @default(cuid())
+  taskId        String
+  date          DateTime @db.Date
+  completedAt   DateTime?
+  completedById String?
+  photoUrl      String?
+  remarks       String?
+  status        String   @default("PENDING")
+
+  task          HousekeepingTask @relation(fields: [taskId], references: [id])
+
+  @@unique([taskId, date])
+  @@map("housekeeping_completions")
+}
+
+model GardeningTask {
+  id            String   @id @default(cuid())
+  projectId     String
+  zone          String
+  activity      String
+  frequency     String
+  assignedTo    String?
+  nextDueDate   DateTime?
+  isActive      Boolean  @default(true)
+
+  project       Project  @relation(fields: [projectId], references: [id])
+
+  @@map("gardening_tasks")
+}
+
+model WasteLog {
+  id            String   @id @default(cuid())
+  projectId     String
+  date          DateTime @db.Date
+  wasteType     String
+  quantity      Float
+  unit          String   @default("kg")
+  vendorName    String?
+  vehicleNumber String?
+  cost          BigInt   @default(0)
+  remarks       String?
+  photoUrl      String?
+
+  project       Project  @relation(fields: [projectId], references: [id])
+
+  @@map("waste_logs")
+}
+
+// ─── INSPECTION TEMPLATES ────────────────────────────────────
+
+model InspectionTemplate {
+  id            String   @id @default(cuid())
+  name          String
+  assetCategory String
+  items         InspectionTemplateItem[]
+
+  @@map("inspection_templates")
+}
+
+model InspectionTemplateItem {
+  id            String   @id @default(cuid())
+  templateId    String
+  category      String
+  item          String
+  sortOrder     Int      @default(0)
+
+  template      InspectionTemplate @relation(fields: [templateId], references: [id])
+
+  @@map("inspection_template_items")
+}
+
+// ─── EVENT REGISTRATION ──────────────────────────────────────
+
+model EventRegistration {
+  id            String   @id @default(cuid())
+  eventId       String
+  residentId    String
+  paymentId     String?
+  paymentStatus String   @default("PENDING")
+  registeredAt  DateTime @default(now())
+
+  event         Event    @relation(fields: [eventId], references: [id])
+
+  @@unique([eventId, residentId])
+  @@map("event_registrations")
+}
+
+// ─── STATUTORY REMITTANCE ────────────────────────────────────
+
+model StatutoryRemittance {
+  id                   String    @id @default(cuid())
+  orgId                String
+  month                Int
+  year                 Int
+  type                 String
+  employeeContribution BigInt    @default(0)
+  employerContribution BigInt    @default(0)
+  totalAmount          BigInt    @default(0)
+  challanNumber        String?
+  depositDate          DateTime?
+  bankName             String?
+  status               String    @default("PENDING")
+
+  @@unique([orgId, month, year, type])
+  @@map("statutory_remittances")
+}
+
+// ─── FIT-OUT DEPOSIT ─────────────────────────────────────────
+
+model FitOutDeposit {
+  id            String    @id @default(cuid())
+  leaseId       String
+  tenantId      String
+  amount        BigInt    @default(0)
+  paidAt        DateTime?
+  deductions    BigInt    @default(0)
+  refundAmount  BigInt    @default(0)
+  refundedAt    DateTime?
+  refundStatus  String    @default("HELD")
+  remarks       String?
+
+  lease         Lease     @relation(fields: [leaseId], references: [id])
+
+  @@map("fit_out_deposits")
+}
