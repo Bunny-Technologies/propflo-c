@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
+import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -9,7 +11,8 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useProjectStore } from '@/stores/project-store';
-import { Plus, MessageSquare, Pin, X, Clock, MessageCircle } from 'lucide-react';
+import { Plus, MessageSquare, Pin, X, Clock, MessageCircle, RefreshCw } from 'lucide-react';
+import Image from 'next/image';
 
 const CATEGORIES = [
   'GENERAL', 'COMPLAINT', 'SUGGESTION', 'LOST_AND_FOUND', 'RECOMMENDATION', 'EVENT',
@@ -65,8 +68,6 @@ const CATEGORY_COLORS: Record<Category, string> = {
 export default function DiscussionsPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
   const router = useRouter();
-  const [discussions, setDiscussions] = useState<Discussion[]>([]);
-  const [loading, setLoading] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [showForm, setShowForm] = useState(false);
 
@@ -75,25 +76,19 @@ export default function DiscussionsPage() {
   const [category, setCategory] = useState<Category>('GENERAL');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchDiscussions = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ projectId });
-      if (categoryFilter) params.set('category', categoryFilter);
-      const res = await fetch(`/api/community/discussions?${params}`);
-      const json = await res.json();
-      setDiscussions(json.data ?? []);
-    } catch { /* empty */ } finally { setLoading(false); }
-  }, [projectId, categoryFilter]);
-
-  useEffect(() => { fetchDiscussions(); }, [fetchDiscussions]);
+  const discussionsUrl = projectId ? (() => {
+    const params = new URLSearchParams({ projectId });
+    if (categoryFilter) params.set('category', categoryFilter);
+    return `/api/community/discussions?${params}`;
+  })() : null;
+  const { data: discussionsResponse, isLoading: loading, error, mutate } = useSWRFetch<{ data: Discussion[] }>(discussionsUrl);
+  const discussions = discussionsResponse?.data ?? [];
 
   const handleCreate = async () => {
     if (!title.trim() || !body.trim()) return;
     setSubmitting(true);
     try {
-      await fetch('/api/community/discussions', {
+      const res = await fetch('/api/community/discussions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -104,13 +99,31 @@ export default function DiscussionsPage() {
           authorId: 'system',
         }),
       });
+      if (!res.ok) throw new Error('Failed to create discussion');
+      toast.success('Discussion posted');
       setTitle(''); setBody(''); setCategory('GENERAL'); setShowForm(false);
-      fetchDiscussions();
-    } catch { /* empty */ } finally { setSubmitting(false); }
+      mutate();
+    } catch {
+      toast.error('Failed to post discussion');
+    } finally { setSubmitting(false); }
   };
 
   if (!projectId) return <div className="p-6"><EmptyState icon={<MessageSquare className="h-8 w-8 text-muted-foreground" />} message="Select a project" description="Choose a project to view discussions." /></div>;
   if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Discussions" description="Community discussion forums and threads" />
+        <EmptyState
+          icon={<MessageSquare className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load discussions"
+          description={error?.message || 'Failed to load discussions'}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -182,7 +195,7 @@ export default function DiscussionsPage() {
               <div className="flex items-start gap-3">
                 <div className="h-10 w-10 shrink-0 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-white text-sm font-semibold mt-0.5">
                   {d.author.avatarUrl ? (
-                    <img src={d.author.avatarUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
+                    <Image src={d.author.avatarUrl} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" />
                   ) : authorInitial(d.author.name)}
                 </div>
                 <div className="flex-1 min-w-0">

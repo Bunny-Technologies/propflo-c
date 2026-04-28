@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -23,7 +24,38 @@ import {
   ShieldCheck,
   Wrench,
 } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
 import { cn } from '@/lib/utils';
+import { CreateDialog } from '@/components/shared/create-dialog';
+import { Plus } from 'lucide-react';
+
+const MAINTENANCE_TYPE_OPTIONS = [
+  { value: 'PREVENTIVE', label: 'Preventive' },
+  { value: 'CORRECTIVE', label: 'Corrective' },
+  { value: 'BREAKDOWN', label: 'Breakdown' },
+  { value: 'AMC', label: 'AMC' },
+];
+
+interface AssetOption {
+  id: string;
+  name: string;
+  assetCode: string | null;
+}
+
+const maintenanceExportColumns = [
+  { header: 'Asset', accessor: (r: MaintenanceEntry) => r.asset.name },
+  { header: 'Asset Code', accessor: (r: MaintenanceEntry) => r.asset.assetCode || '' },
+  { header: 'Category', accessor: (r: MaintenanceEntry) => r.asset.category },
+  { header: 'Type', accessor: 'type' },
+  { header: 'Description', accessor: 'description' },
+  { header: 'Cost', accessor: 'cost', format: 'currency' },
+  { header: 'Performed By', accessor: 'performedBy' },
+  { header: 'Performed Date', accessor: 'performedDate', format: 'date' },
+  { header: 'Next Due Date', accessor: 'nextDueDate', format: 'date' },
+  { header: 'Location', accessor: (r: MaintenanceEntry) => r.asset.location || '' },
+  { header: 'Remarks', accessor: (r: MaintenanceEntry) => r.remarks || '' },
+] satisfies ExportColumn<MaintenanceEntry>[];
 
 const SCHEDULE_TYPE_CONFIG: Record<string, { label: string; icon: React.ComponentType<{ className?: string }>; color: string }> = {
   HOUSEKEEPING: { label: 'Housekeeping', icon: Droplets, color: 'text-blue-600 dark:text-blue-400' },
@@ -97,28 +129,57 @@ export default function MaintenanceSchedulePage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const [entries, setEntries] = useState<MaintenanceEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchSchedule = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ projectId, year: String(year), month: String(month) });
-      const res = await fetch(`/api/facilities/maintenance-schedule?${params}`);
-      if (!res.ok) throw new Error('Failed to fetch maintenance schedule');
-      const json = await res.json();
-      setEntries(json.data ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, year, month]);
+  const scheduleUrl = projectId
+    ? `/api/facilities/maintenance-schedule?${new URLSearchParams({ projectId, year: String(year), month: String(month) })}`
+    : null;
+  const { data: response, isLoading: loading, error: fetchError, mutate } = useSWRFetch<{ data: MaintenanceEntry[] }>(scheduleUrl);
+  const entries = response?.data ?? [];
+  const error = fetchError?.message ?? null;
 
-  useEffect(() => { fetchSchedule(); }, [fetchSchedule]);
+  const assetsUrl = projectId ? `/api/facilities/assets?projectId=${projectId}&limit=200` : null;
+  const { data: assetsResponse } = useSWRFetch<{ data: AssetOption[] }>(assetsUrl);
+  const assetOptions = (assetsResponse?.data ?? []).map((a) => ({
+    value: a.id,
+    label: a.assetCode ? `${a.name} (${a.assetCode})` : a.name,
+  }));
+
+  const createScheduleAction = projectId ? (
+    <CreateDialog
+      trigger={<Button size="sm"><Plus className="mr-2 h-4 w-4" />Schedule Maintenance</Button>}
+      title="Schedule Maintenance"
+      description="Log a maintenance activity and set the next due date"
+      submitLabel="Schedule"
+      successMessage="Maintenance scheduled"
+      endpoint="/api/facilities/maintenance-schedule"
+      size="lg"
+      disabled={assetOptions.length === 0}
+      onSuccess={() => mutate()}
+      fields={[
+        { name: 'assetId', label: 'Asset', type: 'select', required: true, options: assetOptions, span: 2 },
+        { name: 'type', label: 'Type', type: 'select', required: true, options: MAINTENANCE_TYPE_OPTIONS },
+        { name: 'performedBy', label: 'Performed By', type: 'text', required: true, placeholder: 'Technician or vendor' },
+        { name: 'description', label: 'Description', type: 'textarea', required: true, span: 2, placeholder: 'Work performed or to be performed' },
+        { name: 'performedDate', label: 'Performed Date', type: 'date' },
+        { name: 'nextDueDate', label: 'Next Due Date', type: 'date' },
+        { name: 'cost', label: 'Cost (₹)', type: 'currency', helperText: 'In rupees, stored as paise' },
+        { name: 'remarks', label: 'Remarks', type: 'textarea', span: 2 },
+      ]}
+      buildPayload={(form) => {
+        const cost = parseFloat(form.cost || '0');
+        return {
+          assetId: form.assetId,
+          type: form.type,
+          description: form.description,
+          performedBy: form.performedBy,
+          performedDate: form.performedDate ? new Date(form.performedDate).toISOString() : undefined,
+          nextDueDate: form.nextDueDate ? new Date(form.nextDueDate).toISOString() : undefined,
+          cost: form.cost ? Math.round(cost * 100) : 0,
+          remarks: form.remarks || null,
+        };
+      }}
+    />
+  ) : null;
 
   function prevMonth() {
     if (month === 1) { setMonth(12); setYear((y) => y - 1); }
@@ -164,7 +225,7 @@ export default function MaintenanceSchedulePage() {
           icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
           message="Failed to load schedule"
           description={error}
-          action={<Button variant="outline" onClick={fetchSchedule}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
         />
       </div>
     );
@@ -175,6 +236,12 @@ export default function MaintenanceSchedulePage() {
       <PageHeader
         title="Maintenance Schedule"
         description="Preventive maintenance calendar and scheduling"
+        action={
+          <div className="flex items-center gap-2">
+            <ExportButton data={entries} columns={maintenanceExportColumns} filename="maintenance-schedule" />
+            {createScheduleAction}
+          </div>
+        }
       />
 
       <div className="flex items-center justify-between">
@@ -201,6 +268,7 @@ export default function MaintenanceSchedulePage() {
           icon={<CalendarDays className="h-8 w-8 text-muted-foreground" />}
           message="No scheduled maintenance"
           description={`No maintenance tasks scheduled for ${MONTH_NAMES[month - 1]} ${year}.`}
+          action={createScheduleAction ?? undefined}
         />
       ) : (
         <div className="rounded-lg border">

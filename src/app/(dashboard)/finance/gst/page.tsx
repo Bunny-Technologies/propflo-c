@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import { PageHeader } from '@/components/shared/page-header';
 import { DataTable } from '@/components/shared/data-table';
 import { EmptyState } from '@/components/shared/empty-state';
 import { useProjectStore } from '@/stores/project-store';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { formatINR } from '@/utils/format-currency';
 import { Button } from '@/components/ui/button';
 import {
@@ -242,48 +243,34 @@ export default function GSTPage() {
   const [quarter, setQuarter] = useState(getCurrentQuarter());
   const [fy, setFy] = useState(getCurrentFinancialYear());
 
-  const [gstr1Data, setGstr1Data] = useState<GSTR1Data | null>(null);
-  const [gstr3bData, setGstr3bData] = useState<GSTR3BData | null>(null);
-  const [tdsData, setTdsData] = useState<TDSData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const gstr1Params = new URLSearchParams();
+  if (projectId) gstr1Params.set('projectId', projectId);
+  gstr1Params.set('month', String(month));
+  gstr1Params.set('year', String(year));
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      if (projectId) params.set('projectId', projectId);
+  const gstr3bParams = new URLSearchParams();
+  if (projectId) gstr3bParams.set('projectId', projectId);
+  gstr3bParams.set('month', String(month));
+  gstr3bParams.set('year', String(year));
 
-      if (activeTab === 'gstr1') {
-        params.set('month', String(month));
-        params.set('year', String(year));
-        const res = await fetch(`/api/finance/gst/gstr1?${params}`);
-        if (!res.ok) throw new Error('Failed to load GSTR-1 data');
-        setGstr1Data(await res.json());
-      } else if (activeTab === 'gstr3b') {
-        params.set('month', String(month));
-        params.set('year', String(year));
-        const res = await fetch(`/api/finance/gst/gstr3b?${params}`);
-        if (!res.ok) throw new Error('Failed to load GSTR-3B data');
-        setGstr3bData(await res.json());
-      } else {
-        params.set('quarter', String(quarter));
-        params.set('financialYear', fy);
-        const res = await fetch(`/api/finance/tds?${params}`);
-        if (!res.ok) throw new Error('Failed to load TDS data');
-        setTdsData(await res.json());
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'An error occurred');
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab, month, year, quarter, fy, projectId]);
+  const tdsParams = new URLSearchParams();
+  if (projectId) tdsParams.set('projectId', projectId);
+  tdsParams.set('quarter', String(quarter));
+  tdsParams.set('financialYear', fy);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const { data: gstr1Data, isLoading: gstr1Loading, error: gstr1Error } =
+    useSWRFetch<GSTR1Data>(activeTab === 'gstr1' ? `/api/finance/gst/gstr1?${gstr1Params}` : null);
+  const { data: gstr3bData, isLoading: gstr3bLoading, error: gstr3bError } =
+    useSWRFetch<GSTR3BData>(activeTab === 'gstr3b' ? `/api/finance/gst/gstr3b?${gstr3bParams}` : null);
+  const { data: tdsData, isLoading: tdsLoading, error: tdsError } =
+    useSWRFetch<TDSData>(activeTab === 'tds' ? `/api/finance/tds?${tdsParams}` : null);
+
+  const loading = (activeTab === 'gstr1' && gstr1Loading)
+    || (activeTab === 'gstr3b' && gstr3bLoading)
+    || (activeTab === 'tds' && tdsLoading);
+  const error = (activeTab === 'gstr1' && gstr1Error)
+    || (activeTab === 'gstr3b' && gstr3bError)
+    || (activeTab === 'tds' && tdsError);
 
   function exportGSTR1() {
     if (!gstr1Data) return;
@@ -435,9 +422,9 @@ export default function GSTPage() {
         {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
       </div>
 
-      {error && (
+      {error && typeof error === 'object' && 'message' in error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-          {error}
+          {error.message}
         </div>
       )}
 

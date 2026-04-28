@@ -1,6 +1,6 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 
 function getFYDates(now: Date): { start: Date; end: Date } {
   const year = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
@@ -30,9 +30,9 @@ interface ProjectPnlRow {
   categoryCosts: CategoryCost[];
 }
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (req, _ctx) => {
   try {
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(req.url);
     const projectId = searchParams.get('projectId');
     const startDateParam = searchParams.get('startDate');
     const endDateParam = searchParams.get('endDate');
@@ -184,4 +184,4 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.FINANCE);

@@ -1,6 +1,6 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 
 interface AgingRow {
   partyName: string;
@@ -143,9 +143,9 @@ async function payables(projectId: string): Promise<AgingRow[]> {
   return [...map.values()].sort((a, b) => Number(b.totalDue - a.totalDue));
 }
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (req, _ctx) => {
   try {
-    const params = new URL(request.url).searchParams;
+    const params = new URL(req.url).searchParams;
     const type = params.get('type');
     const projectId = params.get('projectId');
 
@@ -166,4 +166,4 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.FINANCE);

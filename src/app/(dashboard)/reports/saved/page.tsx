@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -66,9 +67,11 @@ export default function SavedReportsPage() {
       });
       if (res.ok) {
         setReports((prev) => prev.filter((r) => r.id !== id));
+        toast.success('Report deleted');
       }
     } catch {
       setError('Failed to delete report');
+      toast.error('Failed to delete report');
     }
   };
 

@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared/page-header';
@@ -212,12 +213,15 @@ export default function ReportBuilderPage() {
       const json = await res.json();
       if (!res.ok) {
         setError(json.error || 'Failed to fetch preview');
+        toast.error('Failed to fetch report preview');
         return;
       }
       setPreviewData(json.data || []);
       setIsGrouped(json.grouped || false);
+      toast.success('Report preview loaded');
     } catch {
       setError('Network error');
+      toast.error('Failed to fetch report preview');
     } finally {
       setLoading(false);
     }
@@ -244,9 +248,11 @@ export default function ReportBuilderPage() {
       if (res.ok) {
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 3000);
+        toast.success('Report saved');
       }
     } catch {
       setError('Failed to save report');
+      toast.error('Failed to save report');
     } finally {
       setSaving(false);
     }

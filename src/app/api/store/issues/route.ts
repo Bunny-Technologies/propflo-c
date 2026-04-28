@@ -2,6 +2,21 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
 
+async function generateIssueNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  const last = await prisma.materialIssue.findFirst({
+    where: { issueNumber: { startsWith: `MI-${year}-` } },
+    orderBy: { issueNumber: 'desc' },
+    select: { issueNumber: true },
+  });
+  let seq = 1;
+  if (last) {
+    const parts = last.issueNumber.split('-');
+    seq = parseInt(parts[parts.length - 1]) + 1;
+  }
+  return `MI-${year}-${String(seq).padStart(4, '0')}`;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -29,10 +44,26 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.issueNumber || !body.projectId || !body.materialName || !body.quantity || !body.unit || !body.issuedTo || !body.issuedById) {
-      return apiError('issueNumber, projectId, materialName, quantity, unit, issuedTo and issuedById are required');
+    if (!body.projectId || !body.materialName || !body.quantity || !body.unit || !body.issuedTo || !body.issuedById) {
+      return apiError('projectId, materialName, quantity, unit, issuedTo and issuedById are required');
     }
-    const issue = await prisma.materialIssue.create({ data: body });
+
+    const issueNumber: string = body.issueNumber || (await generateIssueNumber());
+
+    const issue = await prisma.materialIssue.create({
+      data: {
+        issueNumber,
+        projectId: body.projectId,
+        materialName: body.materialName,
+        quantity: parseFloat(body.quantity),
+        unit: body.unit,
+        issuedTo: body.issuedTo,
+        issuedById: body.issuedById,
+        workOrderId: body.workOrderId ?? null,
+        issueDate: body.issueDate ? new Date(body.issueDate) : new Date(),
+        remarks: body.remarks ?? null,
+      },
+    });
     return apiSuccess(issue, 201);
   } catch (error) { return apiServerError(error); }
 }

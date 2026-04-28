@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ClipboardList, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ClipboardList, ChevronLeft, ChevronRight, Search, X, RefreshCw } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
 
 interface AuditLogEntry {
   id: string;
@@ -84,9 +87,7 @@ function ChangeDiff({ oldValue, newValue }: { oldValue: Record<string, unknown> 
 }
 
 export default function AuditLogPage() {
-  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
-  const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, totalPages: 0 });
-  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
 
   const [entityFilter, setEntityFilter] = useState('');
   const [actionFilter, setActionFilter] = useState('');
@@ -94,33 +95,21 @@ export default function AuditLogPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
-  const fetchLogs = useCallback(async (page: number) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set('page', String(page));
-      params.set('limit', '20');
-      if (entityFilter) params.set('entity', entityFilter);
-      if (actionFilter) params.set('action', actionFilter);
-      if (searchQuery) params.set('search', searchQuery);
-      if (startDate) params.set('startDate', startDate);
-      if (endDate) params.set('endDate', endDate);
+  const auditParams = new URLSearchParams();
+  auditParams.set('page', String(page));
+  auditParams.set('limit', '20');
+  if (entityFilter) auditParams.set('entity', entityFilter);
+  if (actionFilter) auditParams.set('action', actionFilter);
+  if (searchQuery) auditParams.set('search', searchQuery);
+  if (startDate) auditParams.set('startDate', startDate);
+  if (endDate) auditParams.set('endDate', endDate);
 
-      const res = await fetch(`/api/settings/audit-log?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to fetch');
-      const json = await res.json() as { data: AuditLogEntry[]; pagination: Pagination };
-      setLogs(json.data);
-      setPagination(json.pagination);
-    } catch {
-      setLogs([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [entityFilter, actionFilter, searchQuery, startDate, endDate]);
-
-  useEffect(() => {
-    fetchLogs(1);
-  }, [fetchLogs]);
+  const auditUrl = `/api/settings/audit-log?${auditParams.toString()}`;
+  const { data: auditResponse, isLoading, error: swrError, mutate } = useSWRFetch<{ data: AuditLogEntry[]; pagination: Pagination }>(auditUrl);
+  const logs = auditResponse?.data ?? [];
+  const pagination = auditResponse?.pagination ?? { page: 1, limit: 20, total: 0, totalPages: 0 };
+  const loading = isLoading;
+  const error = swrError?.message ?? null;
 
   const clearFilters = () => {
     setEntityFilter('');
@@ -132,13 +121,37 @@ export default function AuditLogPage() {
 
   const hasFilters = entityFilter || actionFilter || searchQuery || startDate || endDate;
 
+  const auditExportColumns = [
+    { header: 'Timestamp', accessor: 'createdAt', format: 'date' },
+    { header: 'User', accessor: (r: AuditLogEntry) => r.user.name ?? r.user.email },
+    { header: 'Action', accessor: 'action' },
+    { header: 'Entity', accessor: 'entity' },
+    { header: 'Entity ID', accessor: 'entityId' },
+    { header: 'IP Address', accessor: (r: AuditLogEntry) => r.ipAddress || '' },
+  ] satisfies ExportColumn<AuditLogEntry>[];
+
   if (loading && logs.length === 0) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Audit Log" description="Track all changes across the platform" />
+        <EmptyState
+          icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load audit logs"
+          description={error}
+          action={<Button variant="outline" onClick={() => { setPage(1); mutate(); }}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
       <PageHeader
         title="Audit Log"
         description="Track all changes across the platform"
+        action={<ExportButton data={logs} columns={auditExportColumns} filename="audit-log" />}
       />
 
       {/* Filters */}
@@ -241,16 +254,16 @@ export default function AuditLogPage() {
             <Button
               variant="outline"
               size="sm"
-              disabled={pagination.page <= 1}
-              onClick={() => fetchLogs(pagination.page - 1)}
+              disabled={page <= 1}
+              onClick={() => setPage(p => Math.max(1, p - 1))}
             >
               <ChevronLeft className="h-4 w-4" />Prev
             </Button>
             <Button
               variant="outline"
               size="sm"
-              disabled={pagination.page >= pagination.totalPages}
-              onClick={() => fetchLogs(pagination.page + 1)}
+              disabled={page >= pagination.totalPages}
+              onClick={() => setPage(p => p + 1)}
             >
               Next<ChevronRight className="h-4 w-4" />
             </Button>

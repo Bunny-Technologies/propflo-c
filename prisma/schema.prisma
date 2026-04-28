@@ -1362,6 +1362,8 @@ model Lead {
   @@index([status])
   @@index([assignedToId])
   @@index([phone])
+  @@index([projectId, status])
+  @@index([createdAt])
   @@map("leads")
 }
 
@@ -1457,6 +1459,8 @@ model Booking {
 
   @@index([projectId])
   @@index([status])
+  @@index([projectId, status])
+  @@index([createdAt])
   @@map("bookings")
 }
 
@@ -1557,6 +1561,8 @@ model Payment {
   milestone         PaymentMilestone? @relation(fields: [milestoneId], references: [id])
 
   @@index([bookingId])
+  @@index([status])
+  @@index([createdAt])
   @@map("payments")
 }
 
@@ -1705,6 +1711,8 @@ model LeaseInvoice {
   @@unique([leaseId, month, year])
   @@index([tenantId])
   @@index([status])
+  @@index([leaseId])
+  @@index([createdAt])
   @@map("lease_invoices")
 }
 
@@ -2070,6 +2078,8 @@ model MaintenanceBill {
   @@unique([residentId, month, year])
   @@index([projectId])
   @@index([status])
+  @@index([projectId, status])
+  @@index([dueDate])
   @@map("maintenance_bills")
 }
 
@@ -2233,6 +2243,8 @@ model HelpdeskTicket {
   @@index([status])
   @@index([priority])
   @@index([assignedToId])
+  @@index([projectId, status])
+  @@index([createdAt])
   @@map("helpdesk_tickets")
 }
 
@@ -2440,6 +2452,7 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@index([userId])
+  @@index([createdAt])
   @@map("audit_logs")
 }
 

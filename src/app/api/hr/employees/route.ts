@@ -1,10 +1,10 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (req, _ctx) => {
   try {
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(req.url);
     const projectId = searchParams.get('projectId');
     const department = searchParams.get('department');
     const search = searchParams.get('search') || '';
@@ -31,11 +31,11 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess({ data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (error) { return apiServerError(error); }
-}
+}, ROLE_GROUPS.ALL);
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (req, _ctx) => {
   try {
-    const body = await request.json();
+    const body = await req.json();
     if (!body.name || !body.phone || !body.designation || !body.projectId) {
       return apiError('name, phone, designation and projectId are required');
     }
@@ -48,4 +48,4 @@ export async function POST(request: NextRequest) {
     });
     return apiSuccess(employee, 201);
   } catch (error) { return apiServerError(error); }
-}
+}, ROLE_GROUPS.MANAGEMENT);

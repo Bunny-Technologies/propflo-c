@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, MessageSquare, Pin, Send, ThumbsUp, Clock } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Pin, Send, ThumbsUp, Clock, RefreshCw } from 'lucide-react';
 
 const CATEGORY_COLORS: Record<string, string> = {
   GENERAL: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800',
@@ -65,6 +66,7 @@ export default function DiscussionDetailPage() {
   const router = useRouter();
   const [discussion, setDiscussion] = useState<Discussion | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
 
   const [replyBody, setReplyBody] = useState('');
@@ -72,6 +74,7 @@ export default function DiscussionDetailPage() {
 
   const fetchDiscussion = useCallback(async () => {
     if (!id) return;
+    setError(null);
     setLoading(true);
     try {
       const res = await fetch(`/api/community/discussions/${id}`);
@@ -81,8 +84,8 @@ export default function DiscussionDetailPage() {
       }
       const json = await res.json();
       setDiscussion(json);
-    } catch {
-      /* empty */
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
       setLoading(false);
     }
@@ -102,15 +105,30 @@ export default function DiscussionDetailPage() {
         body: JSON.stringify({ body: replyBody.trim(), authorId: 'system' }),
       });
       setReplyBody('');
+      toast.success('Reply posted');
       fetchDiscussion();
     } catch {
-      /* empty */
+      toast.error('Failed to post reply');
     } finally {
       setSubmitting(false);
     }
   };
 
   if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Discussion" description="Discussion thread" />
+        <EmptyState
+          icon={<MessageSquare className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load discussion"
+          description={error}
+          action={<Button variant="outline" onClick={fetchDiscussion}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   if (notFound || !discussion) {
     return (

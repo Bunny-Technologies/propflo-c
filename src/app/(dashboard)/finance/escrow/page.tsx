@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
@@ -8,8 +8,21 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCurrentProject } from '@/hooks/use-current-project';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { formatINR } from '@/utils/format-currency';
 import { Shield, Plus, X, AlertTriangle } from 'lucide-react';
+import { toast } from 'sonner';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+
+const escrowExportColumns = [
+  { header: 'Date', accessor: 'transactionDate', format: 'date' },
+  { header: 'Type', accessor: 'type' },
+  { header: 'Amount', accessor: 'amount', format: 'currency' },
+  { header: 'Reference', accessor: (r) => r.reference ?? '' },
+  { header: 'Running Balance', accessor: 'runningBalance', format: 'currency' },
+  { header: 'Remarks', accessor: (r) => r.remarks ?? '' },
+] satisfies ExportColumn<EscrowTransaction>[];
 
 interface EscrowTransaction {
   id: string;
@@ -57,32 +70,22 @@ function formatDateIST(iso: string): string {
   });
 }
 
+interface EscrowResponse {
+  transactions: EscrowTransaction[];
+  summary: EscrowSummary | null;
+}
+
 export default function EscrowAccountPage() {
   const { currentProject } = useCurrentProject();
-  const [transactions, setTransactions] = useState<EscrowTransaction[]>([]);
-  const [summary, setSummary] = useState<EscrowSummary | null>(null);
-  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<DepositForm>(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!currentProject?.id) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/finance/escrow?projectId=${currentProject.id}`);
-      const json = await res.json();
-      setTransactions(json.transactions ?? []);
-      setSummary(json.summary ?? null);
-    } catch {
-      setError('Failed to load escrow data');
-    } finally {
-      setLoading(false);
-    }
-  }, [currentProject?.id]);
-
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const url = currentProject?.id ? `/api/finance/escrow?projectId=${currentProject.id}` : null;
+  const { data: response, isLoading: loading, mutate } = useSWRFetch<EscrowResponse>(url);
+  const transactions = response?.transactions ?? [];
+  const summary = response?.summary ?? null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,10 +113,12 @@ export default function EscrowAccountPage() {
         const json = await res.json();
         throw new Error(json.error || 'Failed to create transaction');
       }
+      toast.success('Escrow transaction recorded');
       setForm(INITIAL_FORM);
       setShowForm(false);
-      await fetchData();
+      await mutate();
     } catch (err) {
+      toast.error('Failed to record escrow transaction');
       setError(err instanceof Error ? err.message : 'Failed to create transaction');
     } finally {
       setSubmitting(false);
@@ -128,9 +133,12 @@ export default function EscrowAccountPage() {
         title="RERA Escrow Account"
         description="Monitor RERA escrow account balances and withdrawals"
         action={
-          <Button onClick={() => setShowForm(!showForm)}>
-            {showForm ? <><X className="mr-2 h-4 w-4" />Cancel</> : <><Plus className="mr-2 h-4 w-4" />Add Transaction</>}
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={transactions} columns={escrowExportColumns} filename="escrow-transactions" />
+            <Button onClick={() => setShowForm(!showForm)}>
+              {showForm ? <><X className="mr-2 h-4 w-4" />Cancel</> : <><Plus className="mr-2 h-4 w-4" />Add Transaction</>}
+            </Button>
+          </div>
         }
       />
 

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+import { resolveActorUserId } from '@/lib/request-user';
 
 export async function GET(request: NextRequest) {
   try {
@@ -29,10 +30,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.title || !body.projectId || !body.startDate || !body.createdById) {
-      return apiError('title, projectId, startDate and createdById are required');
+    const createdById = await resolveActorUserId(request, body.createdById);
+    if (!body.title || !body.projectId || !body.startDate || !createdById) {
+      return apiError('title, projectId and startDate are required (you must be signed in)');
     }
-    const event = await prisma.event.create({ data: body });
+    const event = await prisma.event.create({ data: { ...body, createdById } });
     return apiSuccess(event, 201);
   } catch (error) { return apiServerError(error); }
 }

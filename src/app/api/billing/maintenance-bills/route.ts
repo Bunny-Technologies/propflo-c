@@ -13,12 +13,19 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '20');
 
+    const search = searchParams.get('search') || '';
     const where: Record<string, unknown> = {};
     if (projectId) where.projectId = projectId;
     if (residentId) where.residentId = residentId;
     if (status) where.status = status;
     if (month) where.month = parseInt(month);
     if (year) where.year = parseInt(year);
+    if (search) {
+      where.OR = [
+        { billNumber: { contains: search, mode: 'insensitive' } },
+        { resident: { name: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
 
     const [data, total] = await prisma.$transaction([
       prisma.maintenanceBill.findMany({

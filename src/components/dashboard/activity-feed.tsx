@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 
@@ -27,7 +28,7 @@ const TYPE_ICONS: Record<string, string> = {
   dpr: '◉',
 };
 
-export function ActivityFeed({ activities }: { activities: Activity[] }) {
+export const ActivityFeed = memo(function ActivityFeed({ activities }: { activities: Activity[] }) {
   if (activities.length === 0) {
     return (
       <div className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
@@ -69,4 +70,4 @@ export function ActivityFeed({ activities }: { activities: Activity[] }) {
       </div>
     </div>
   );
-}
+});

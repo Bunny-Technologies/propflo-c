@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import dynamic from 'next/dynamic';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -30,30 +30,10 @@ interface TaskData {
 
 export default function GanttChartPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [tasks, setTasks] = useState<TaskData[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
-  const fetchTasks = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams({ projectId, limit: '500' });
-      const res = await fetch(`/api/construction/tasks?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to fetch tasks');
-      const json = await res.json() as { data: TaskData[] };
-      setTasks(json.data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load tasks');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+  const tasksUrl = projectId ? `/api/construction/tasks?projectId=${projectId}&limit=500` : null;
+  const { data: response, isLoading: loading, error, mutate } = useSWRFetch<{ data: TaskData[] }>(tasksUrl);
+  const tasks = response?.data || [];
 
   if (loading) return <PageSkeleton />;
 
@@ -68,7 +48,7 @@ export default function GanttChartPage() {
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-950 dark:border-red-800 p-4 text-sm text-red-700 dark:text-red-300">
-          {error}
+          {error.message || 'Failed to load tasks'}
         </div>
       )}
 
@@ -79,7 +59,7 @@ export default function GanttChartPage() {
           description="Add construction tasks with start and end dates to see the Gantt chart."
         />
       ) : (
-        <GanttChart tasks={tasks} />
+        <GanttChart tasks={tasks} onTasksUpdated={() => mutate()} />
       )}
     </div>
   );

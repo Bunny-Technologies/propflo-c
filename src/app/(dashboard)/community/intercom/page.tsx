@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useProjectStore } from '@/stores/project-store';
-import { Phone, Printer, Search } from 'lucide-react';
+import { Phone, Printer, Search, RefreshCw } from 'lucide-react';
 
 interface Resident {
   id: string;
@@ -35,21 +36,11 @@ function generateIntercom(unitNumber: string): string {
 
 export default function IntercomPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [residents, setResidents] = useState<Resident[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
-  const fetchResidents = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/community/residents?projectId=${projectId}&limit=500`);
-      const json = await res.json();
-      setResidents(json.data ?? []);
-    } catch { /* empty */ } finally { setLoading(false); }
-  }, [projectId]);
-
-  useEffect(() => { fetchResidents(); }, [fetchResidents]);
+  const residentsUrl = projectId ? `/api/community/residents?projectId=${projectId}&limit=500` : null;
+  const { data: residentsResponse, isLoading: loading, error, mutate } = useSWRFetch<{ data: Resident[] }>(residentsUrl);
+  const residents = residentsResponse?.data ?? [];
 
   const filtered = useMemo(() => {
     if (!search.trim()) return residents;
@@ -67,6 +58,20 @@ export default function IntercomPage() {
 
   if (!projectId) return <div className="p-6"><EmptyState icon={<Phone className="h-8 w-8 text-muted-foreground" />} message="Select a project" description="Choose a project to view the intercom directory." /></div>;
   if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Intercom Directory" description="Community intercom and contact directory" />
+        <EmptyState
+          icon={<Phone className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load residents"
+          description={error?.message || 'Failed to load residents'}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">

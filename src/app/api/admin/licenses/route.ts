@@ -1,21 +1,14 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { verifyToken } from '@/lib/auth-utils';
-import { apiSuccess, apiError, apiNotFound, apiForbidden, apiUnauthorized, apiServerError } from '@/lib/api-error';
+import { apiSuccess, apiError, apiNotFound, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 import { SubscriptionPlan } from '@prisma/client';
 import crypto from 'crypto';
 
 const VALID_PLANS: string[] = Object.values(SubscriptionPlan);
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (_req, _ctx) => {
   try {
-    const token = request.cookies.get('neev-token')?.value;
-    if (!token) return apiUnauthorized();
-
-    const payload = await verifyToken(token);
-    if (payload.role !== 'SUPER_ADMIN') return apiForbidden();
-
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(_req.url);
     const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
     const limit = 20;
 
@@ -43,17 +36,11 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.ADMIN);
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (req, _ctx) => {
   try {
-    const token = request.cookies.get('neev-token')?.value;
-    if (!token) return apiUnauthorized();
-
-    const payload = await verifyToken(token);
-    if (payload.role !== 'SUPER_ADMIN') return apiForbidden();
-
-    const body = await request.json() as { orgId?: string; plan?: string; expiresAt?: string };
+    const body = await req.json() as { orgId?: string; plan?: string; expiresAt?: string };
 
     if (!body.orgId || !body.plan || !body.expiresAt) {
       return apiError('orgId, plan, and expiresAt are required');
@@ -84,4 +71,4 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.ADMIN);

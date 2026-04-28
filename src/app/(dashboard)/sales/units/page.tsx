@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -11,6 +12,8 @@ import { cn } from '@/lib/utils';
 import { Building2 } from 'lucide-react';
 import { BHK_LABELS } from '@/types/enums';
 import Link from 'next/link';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
 
 interface Unit {
   id: string;
@@ -32,6 +35,16 @@ interface TowerData {
   floors: number;
 }
 
+const exportColumns = [
+  { header: 'Unit Number', accessor: 'unitNumber' },
+  { header: 'Tower', accessor: (r) => r.tower?.name || '' },
+  { header: 'Floor', accessor: 'floor', format: 'number' },
+  { header: 'BHK', accessor: (r) => r.bhk || '' },
+  { header: 'Super Area', accessor: (r) => r.superArea || 0, format: 'number' },
+  { header: 'Price', accessor: 'currentPrice', format: 'currency' },
+  { header: 'Status', accessor: 'status' },
+] satisfies ExportColumn<Unit>[];
+
 const STATUS_COLORS: Record<string, string> = {
   AVAILABLE: 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200',
   BOOKED: 'bg-blue-100 hover:bg-blue-200 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
@@ -52,46 +65,35 @@ const STATUS_DOT_COLORS: Record<string, string> = {
 
 export default function UnitsPage() {
   const { currentProject } = useCurrentProject();
-  const [towers, setTowers] = useState<TowerData[]>([]);
   const [selectedTower, setSelectedTower] = useState<string>('');
-  const [loading, setLoading] = useState(true);
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
+  const [page, setPage] = useState(1);
 
-  const fetchUnits = useCallback(async () => {
-    if (!currentProject?.id) { setLoading(false); return; }
-    try {
-      const res = await fetch(`/api/sales/units?projectId=${currentProject.id}&limit=9999`);
-      if (!res.ok) { setLoading(false); return; }
-      const json = await res.json();
-      const units: Unit[] = json.data ?? [];
+  const url = currentProject?.id ? `/api/sales/units?projectId=${currentProject.id}&page=${page}&limit=20` : null;
+  const { data: response, isLoading: loading } = useSWRFetch<{ data: Unit[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(url);
+  const units = response?.data ?? [];
+  const paginationInfo = response?.pagination ?? null;
 
-      const towerMap = new Map<string, { name: string; units: Unit[] }>();
-      for (const u of units) {
-        const tName = u.tower?.name ?? 'Unknown';
-        const tKey = tName;
-        if (!towerMap.has(tKey)) towerMap.set(tKey, { name: tName, units: [] });
-        towerMap.get(tKey)!.units.push(u);
-      }
-
-      const towerArr: TowerData[] = Array.from(towerMap.entries()).map(([key, val]) => ({
-        id: key,
-        name: val.name,
-        units: val.units.sort((a, b) => a.floor - b.floor || a.unitNumber.localeCompare(b.unitNumber)),
-        floors: val.units.length > 0 ? Math.max(...val.units.map((u) => u.floor)) + 1 : 0,
-      }));
-
-      setTowers(towerArr);
-      if (towerArr.length > 0 && !selectedTower) {
-        setSelectedTower(towerArr[0].id);
-      }
-    } catch { /* silent */ }
-    finally { setLoading(false); }
-  }, [currentProject?.id, selectedTower]);
+  const towers = useMemo(() => {
+    const towerMap = new Map<string, { name: string; units: Unit[] }>();
+    for (const u of units) {
+      const tName = u.tower?.name ?? 'Unknown';
+      if (!towerMap.has(tName)) towerMap.set(tName, { name: tName, units: [] });
+      towerMap.get(tName)!.units.push(u);
+    }
+    return Array.from(towerMap.entries()).map(([key, val]) => ({
+      id: key,
+      name: val.name,
+      units: val.units.sort((a, b) => a.floor - b.floor || a.unitNumber.localeCompare(b.unitNumber)),
+      floors: val.units.length > 0 ? Math.max(...val.units.map((u) => u.floor)) + 1 : 0,
+    }));
+  }, [units]);
 
   useEffect(() => {
-    setLoading(true);
-    fetchUnits();
-  }, [fetchUnits]);
+    if (towers.length > 0 && !selectedTower) {
+      setSelectedTower(towers[0].id);
+    }
+  }, [towers, selectedTower]);
 
   if (loading) return <PageSkeleton />;
 
@@ -121,7 +123,7 @@ export default function UnitsPage() {
 
   return (
     <div className="p-6 space-y-5">
-      <PageHeader title="Unit Inventory" description="Interactive floor-plan view of all units" />
+      <PageHeader title="Unit Inventory" description="Interactive floor-plan view of all units" action={<ExportButton data={towers.flatMap(t => t.units)} columns={exportColumns} filename="units" />} />
 
       {/* Tower tabs */}
       <div className="flex gap-2 flex-wrap">
@@ -189,6 +191,32 @@ export default function UnitsPage() {
           })}
         </div>
       </div>
+
+      {/* Pagination */}
+      {paginationInfo && paginationInfo.totalPages > 1 && (
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
+          <span>
+            Showing {(paginationInfo.page - 1) * paginationInfo.limit + 1}–
+            {Math.min(paginationInfo.page * paginationInfo.limit, paginationInfo.total)} of {paginationInfo.total} units
+          </span>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              className="rounded-md border px-3 py-1.5 hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            <button
+              onClick={() => setPage((p) => Math.min(paginationInfo.totalPages, p + 1))}
+              disabled={page >= paginationInfo.totalPages}
+              className="rounded-md border px-3 py-1.5 hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Selected unit detail */}
       {selectedUnit && (

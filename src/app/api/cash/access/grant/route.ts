@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
@@ -6,7 +7,12 @@ import { logCashAction } from '@/lib/cash-auth';
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ORG_ADMIN'];
 const MAX_GRANTS_PER_ORG = 3;
-const PIN_REGEX = /^\d{6}$/;
+
+const grantCashAccessSchema = z.object({
+  userId: z.string().min(1, 'User ID is required'),
+  permission: z.enum(['FULL_ACCESS', 'VIEW_ONLY', 'APPROVE_ONLY']),
+  pin: z.string().regex(/^\d{6}$/, 'PIN must be exactly 6 digits'),
+});
 
 export async function POST(request: NextRequest) {
   try {
@@ -20,32 +26,14 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { userId, permission, pin } = body as {
-      userId?: string;
-      permission?: string;
-      pin?: string;
-    };
-
-    if (!userId || !permission || !pin) {
+    const parsed = grantCashAccessSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'userId, permission, and pin are required' },
+        { error: 'Validation failed', details: parsed.error.flatten().fieldErrors },
         { status: 400 },
       );
     }
-
-    if (!['FULL_ACCESS', 'VIEW_ONLY', 'APPROVE_ONLY'].includes(permission)) {
-      return NextResponse.json(
-        { error: 'Invalid permission. Must be FULL_ACCESS, VIEW_ONLY, or APPROVE_ONLY' },
-        { status: 400 },
-      );
-    }
-
-    if (!PIN_REGEX.test(pin)) {
-      return NextResponse.json(
-        { error: 'PIN must be exactly 6 digits' },
-        { status: 400 },
-      );
-    }
+    const { userId, permission, pin } = parsed.data;
 
     const targetUser = await prisma.user.findUnique({ where: { id: userId } });
     if (!targetUser) {

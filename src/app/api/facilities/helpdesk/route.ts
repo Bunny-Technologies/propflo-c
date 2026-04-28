@@ -1,6 +1,22 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+import { resolveActorUserId } from '@/lib/request-user';
+
+const createTicketSchema = z.object({
+  projectId: z.string().min(1, 'Project ID is required'),
+  category: z.enum(['PLUMBING', 'ELECTRICAL', 'CIVIL', 'CARPENTRY', 'PEST_CONTROL', 'ELEVATOR', 'SECURITY', 'HOUSEKEEPING', 'LANDSCAPING', 'PAINTING']),
+  subject: z.string().min(1, 'Subject is required'),
+  description: z.string().min(1, 'Description is required'),
+  createdById: z.string().min(1, 'Created by ID is required'),
+  priority: z.enum(['URGENT', 'HIGH', 'MEDIUM', 'LOW']).optional(),
+  residentId: z.string().optional().nullable(),
+  tenantId: z.string().optional().nullable(),
+  photoUrl: z.string().optional().nullable(),
+  location: z.string().optional().nullable(),
+  assetId: z.string().optional().nullable(),
+});
 
 const SLA_HOURS: Record<string, number> = {
   URGENT: 2,
@@ -30,6 +46,7 @@ export async function GET(request: NextRequest) {
     const priority = searchParams.get('priority');
     const category = searchParams.get('category');
     const assignedToId = searchParams.get('assignedToId');
+    const search = searchParams.get('search') || '';
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '20');
 
@@ -39,6 +56,12 @@ export async function GET(request: NextRequest) {
     if (priority) where.priority = priority;
     if (category) where.category = category;
     if (assignedToId) where.assignedToId = assignedToId;
+    if (search) {
+      where.OR = [
+        { ticketNumber: { contains: search, mode: 'insensitive' } },
+        { subject: { contains: search, mode: 'insensitive' } },
+      ];
+    }
 
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
@@ -47,7 +70,7 @@ export async function GET(request: NextRequest) {
         where,
         include: {
           resident: { select: { name: true, unitId: true, unit: { select: { unitNumber: true } } } },
-          assignedTo: { select: { name: true } },
+          assignedTo: { select: { id: true, name: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
@@ -88,11 +111,18 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.projectId || !body.category || !body.subject || !body.description || !body.createdById) {
-      return apiError('projectId, category, subject, description and createdById are required');
+    const parsed = createTicketSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError('Validation failed', 400, parsed.error.flatten().fieldErrors);
+    }
+    const data = parsed.data;
+
+    const createdById = await resolveActorUserId(request, data.createdById);
+    if (!createdById) {
+      return apiError('createdById is required (or sign in)');
     }
 
-    const priority = body.priority || 'MEDIUM';
+    const priority = data.priority || 'MEDIUM';
     const slaHours = SLA_HOURS[priority] ?? 24;
     const slaDueAt = new Date(Date.now() + slaHours * 60 * 60 * 1000);
 
@@ -113,17 +143,17 @@ export async function POST(request: NextRequest) {
     const ticket = await prisma.helpdeskTicket.create({
       data: {
         ticketNumber,
-        projectId: body.projectId,
-        residentId: body.residentId,
-        tenantId: body.tenantId,
-        createdById: body.createdById,
-        category: body.category,
+        projectId: data.projectId,
+        residentId: data.residentId,
+        tenantId: data.tenantId,
+        createdById,
+        category: data.category,
         priority,
-        subject: body.subject,
-        description: body.description,
-        photoUrl: body.photoUrl,
-        location: body.location,
-        assetId: body.assetId,
+        subject: data.subject,
+        description: data.description,
+        photoUrl: data.photoUrl,
+        location: data.location,
+        assetId: data.assetId,
         slaDueAt,
       },
     });

@@ -1,14 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { useProjectStore } from '@/stores/project-store';
 import { formatINR } from '@/utils/format-currency';
-import { AlertTriangle, Zap, Droplets, Fuel, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertTriangle, Zap, Droplets, Fuel, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const BarChart = dynamic(
@@ -78,31 +79,14 @@ const MONTHS = [
 
 export default function EnergyDashboardPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [data, setData] = useState<EnergyData | null>(null);
-  const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
 
-  const fetchData = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        projectId,
-        month: String(selectedMonth),
-        year: String(selectedYear),
-      });
-      const res = await fetch(`/api/utilities/energy?${params}`);
-      const json = await res.json();
-      if (res.ok) setData(json);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, selectedMonth, selectedYear]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const energyUrl = projectId
+    ? `/api/utilities/energy?${new URLSearchParams({ projectId, month: String(selectedMonth), year: String(selectedYear) })}`
+    : null;
+  const { data, isLoading: loading, error: fetchError, mutate } = useSWRFetch<EnergyData>(energyUrl);
+  const error = fetchError?.message ?? null;
 
   function prevMonth() {
     if (selectedMonth === 1) {
@@ -135,6 +119,20 @@ export default function EnergyDashboardPage() {
   }
 
   if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Energy Dashboard" description="Electricity, DG, and water consumption overview" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load energy data"
+          description={error}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">

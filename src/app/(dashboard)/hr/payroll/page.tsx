@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import dynamic from 'next/dynamic';
 import { ColumnDef } from '@tanstack/react-table';
 import { useProjectStore } from '@/stores/project-store';
@@ -12,6 +13,9 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatINR } from '@/utils/format-currency';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { toast } from 'sonner';
 import {
   Banknote,
   Calculator,
@@ -21,7 +25,34 @@ import {
   FileSpreadsheet,
   Loader2,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+
+const payrollExportColumns = [
+  { header: 'Employee', accessor: (r: PayrollRow) => r.employee.name },
+  { header: 'Designation', accessor: (r: PayrollRow) => r.employee.designation },
+  { header: 'Month', accessor: (r: PayrollRow) => String(r.month) },
+  { header: 'Year', accessor: (r: PayrollRow) => String(r.year) },
+  { header: 'Days Present', accessor: (r: PayrollRow) => String(r.daysPresent) },
+  { header: 'Days Absent', accessor: (r: PayrollRow) => String(r.daysAbsent) },
+  { header: 'Days Leave', accessor: (r: PayrollRow) => String(r.daysLeave) },
+  { header: 'Basic Salary', accessor: 'basicSalary', format: 'currency' },
+  { header: 'DA', accessor: 'da', format: 'currency' },
+  { header: 'HRA', accessor: 'hra', format: 'currency' },
+  { header: 'Conveyance', accessor: 'conveyance', format: 'currency' },
+  { header: 'OT Hours', accessor: (r: PayrollRow) => String(r.otHours) },
+  { header: 'OT Amount', accessor: 'otAmount', format: 'currency' },
+  { header: 'Gross Earnings', accessor: 'grossEarnings', format: 'currency' },
+  { header: 'PF (Employee)', accessor: 'pfEmployee', format: 'currency' },
+  { header: 'PF (Employer)', accessor: 'pfEmployer', format: 'currency' },
+  { header: 'ESI (Employee)', accessor: 'esiEmployee', format: 'currency' },
+  { header: 'ESI (Employer)', accessor: 'esiEmployer', format: 'currency' },
+  { header: 'Professional Tax', accessor: 'professionalTax', format: 'currency' },
+  { header: 'TDS', accessor: 'tds', format: 'currency' },
+  { header: 'Other Deductions', accessor: 'otherDeductions', format: 'currency' },
+  { header: 'Total Deductions', accessor: 'totalDeductions', format: 'currency' },
+  { header: 'Net Payable', accessor: 'netPayable', format: 'currency' },
+  { header: 'Status', accessor: 'status' },
+] satisfies ExportColumn<PayrollRow>[];
+// xlsx is dynamically imported in downloadPayrollExcel for smaller bundle
 
 const BarChart = dynamic(
   () => import('recharts').then((m) => m.BarChart),
@@ -102,31 +133,17 @@ export default function PayrollPage() {
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
-  const [records, setRecords] = useState<PayrollRow[]>([]);
-  const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [approving, setApproving] = useState(false);
   const [paymentRef, setPaymentRef] = useState('');
   const [markingPaid, setMarkingPaid] = useState(false);
   const [trend, setTrend] = useState<TrendPoint[]>([]);
 
-  const fetchRecords = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        month: String(month),
-        year: String(year),
-        projectId,
-        limit: '200',
-      });
-      const res = await fetch(`/api/hr/payroll?${params}`);
-      const json = await res.json();
-      setRecords(json.data ?? []);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, month, year]);
+  const payrollUrl = projectId
+    ? `/api/hr/payroll?month=${month}&year=${year}&projectId=${projectId}&limit=200`
+    : null;
+  const { data: payrollResponse, isLoading: loading, mutate } = useSWRFetch<{ data: PayrollRow[] }>(payrollUrl);
+  const records = payrollResponse?.data ?? [];
 
   const fetchTrend = useCallback(async () => {
     if (!projectId) return;
@@ -151,9 +168,8 @@ export default function PayrollPage() {
   }, [projectId, month, year]);
 
   useEffect(() => {
-    fetchRecords();
     fetchTrend();
-  }, [fetchRecords, fetchTrend]);
+  }, [fetchTrend]);
 
   const generatePayroll = async () => {
     if (!projectId) return;
@@ -164,7 +180,7 @@ export default function PayrollPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ month, year, projectId }),
       });
-      await fetchRecords();
+      await mutate();
       await fetchTrend();
     } finally {
       setGenerating(false);
@@ -175,12 +191,16 @@ export default function PayrollPage() {
     if (!projectId) return;
     setApproving(true);
     try {
-      await fetch('/api/hr/payroll', {
+      const res = await fetch('/api/hr/payroll', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'approve', month, year, projectId }),
       });
-      await fetchRecords();
+      if (!res.ok) throw new Error('Failed to approve payroll');
+      toast.success('Payroll approved');
+      await mutate();
+    } catch (err) {
+      toast.error('Failed to approve payroll');
     } finally {
       setApproving(false);
     }
@@ -190,13 +210,17 @@ export default function PayrollPage() {
     if (!projectId) return;
     setMarkingPaid(true);
     try {
-      await fetch('/api/hr/payroll', {
+      const res = await fetch('/api/hr/payroll', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'markPaid', month, year, projectId, paymentRef }),
       });
+      if (!res.ok) throw new Error('Failed to mark payroll as paid');
+      toast.success('Payroll marked as paid');
       setPaymentRef('');
-      await fetchRecords();
+      await mutate();
+    } catch (err) {
+      toast.error('Failed to mark payroll as paid');
     } finally {
       setMarkingPaid(false);
     }
@@ -206,7 +230,7 @@ export default function PayrollPage() {
     window.open(`/api/hr/payroll/${id}/slip`, '_blank');
   };
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
     const rows = records.map((r) => ({
       'Employee': r.employee.name,
       'Designation': r.employee.designation,
@@ -224,6 +248,7 @@ export default function PayrollPage() {
       'Net Payable (₹)': n(r.netPayable) / 100,
       'Status': r.status,
     }));
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Payroll');
@@ -306,6 +331,7 @@ export default function PayrollPage() {
               min={2020}
               max={2030}
             />
+            <ExportButton data={records} columns={payrollExportColumns} filename="payroll" />
             <Button onClick={generatePayroll} disabled={generating || !projectId}>
               {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Calculator className="mr-2 h-4 w-4" />}
               Generate Payroll

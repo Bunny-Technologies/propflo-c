@@ -1,6 +1,24 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+
+const createPaymentSchema = z.object({
+  bookingId: z.string().min(1, 'Booking ID is required'),
+  milestoneId: z.string().optional().nullable(),
+  amount: z.number().int().positive('Amount must be positive'),
+  method: z.enum(['RAZORPAY', 'BANK_TRANSFER', 'CHEQUE', 'DD', 'CASH', 'UPI']),
+  status: z.enum(['PENDING', 'SUCCESS', 'FAILED', 'REFUNDED']).optional(),
+  razorpayOrderId: z.string().optional().nullable(),
+  razorpayPaymentId: z.string().optional().nullable(),
+  razorpaySignature: z.string().optional().nullable(),
+  reference: z.string().optional().nullable(),
+  bankName: z.string().optional().nullable(),
+  paymentDate: z.string().optional().nullable(),
+  receiptNumber: z.string().optional().nullable(),
+  receiptUrl: z.string().optional().nullable(),
+  remarks: z.string().optional().nullable(),
+});
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,10 +53,12 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.bookingId || !body.amount || !body.method) {
-      return apiError('bookingId, amount and method are required');
+    const parsed = createPaymentSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError('Validation failed', 400, parsed.error.flatten().fieldErrors);
     }
-    const payment = await prisma.payment.create({ data: { ...body, amount: BigInt(body.amount) } });
+    const { amount, ...rest } = parsed.data;
+    const payment = await prisma.payment.create({ data: { ...rest, amount: BigInt(amount) } });
     return apiSuccess(payment, 201);
   } catch (error) { return apiServerError(error); }
 }

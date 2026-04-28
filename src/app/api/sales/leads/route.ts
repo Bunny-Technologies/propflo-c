@@ -23,6 +23,8 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status');
     const source = searchParams.get('source');
     const search = searchParams.get('search') || '';
+    const from = searchParams.get('from');
+    const to = searchParams.get('to');
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '20');
 
@@ -35,6 +37,12 @@ export async function GET(request: NextRequest) {
       { phone: { contains: search } },
       { email: { contains: search, mode: 'insensitive' } },
     ];
+    if (from || to) {
+      const dateFilter: Record<string, Date> = {};
+      if (from) dateFilter.gte = new Date(from);
+      if (to) dateFilter.lte = new Date(to + 'T23:59:59.999Z');
+      where.createdAt = dateFilter;
+    }
 
     const [data, total] = await prisma.$transaction([
       prisma.lead.findMany({

@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { EmptyState } from '@/components/shared/empty-state';
+import { Button } from '@/components/ui/button';
 import { useProjectStore } from '@/stores/project-store';
-import { ShieldAlert, AlertTriangle, Clock } from 'lucide-react';
+import { ShieldAlert, AlertTriangle, Clock, RefreshCw } from 'lucide-react';
 
 interface Incident {
   id: string;
@@ -42,29 +45,12 @@ function timeAgo(dateStr: string): string {
 
 export default function GuardSOSPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [incidents, setIncidents] = useState<Incident[]>([]);
-  const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [confirmation, setConfirmation] = useState<{ count: number } | null>(null);
 
-  const fetchHistory = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/guard/sos?projectId=${projectId}`);
-      if (!res.ok) throw new Error('Failed to fetch');
-      const json = await res.json() as Incident[];
-      setIncidents(json);
-    } catch {
-      setIncidents([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
+  const sosUrl = projectId ? `/api/guard/sos?projectId=${projectId}` : null;
+  const { data: incidentsData, isLoading: loading, error, mutate } = useSWRFetch<Incident[]>(sosUrl);
+  const incidents = incidentsData ?? [];
 
   const handleSOS = async () => {
     if (!projectId || sending) return;
@@ -81,9 +67,11 @@ export default function GuardSOSPage() {
       });
       if (!res.ok) throw new Error('Failed to send SOS');
       const json = await res.json() as { incident: Incident; notifiedCount: number };
+      toast.success('SOS alert sent successfully');
       setConfirmation({ count: json.notifiedCount });
-      fetchHistory();
+      mutate();
     } catch {
+      toast.error('Failed to send SOS alert');
       setConfirmation(null);
     } finally {
       setSending(false);
@@ -91,6 +79,20 @@ export default function GuardSOSPage() {
   };
 
   if (loading && incidents.length === 0) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Guard SOS" description="Emergency panic button" />
+        <EmptyState
+          icon={<ShieldAlert className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load SOS history"
+          description={error.message}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-2xl mx-auto">

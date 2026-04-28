@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -8,6 +8,7 @@ import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { useProjectStore } from '@/stores/project-store';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { formatINR } from '@/utils/format-currency';
 import {
   Download,
@@ -141,52 +142,34 @@ function exportCSV(data: PnlResponse) {
 
 export default function ProjectPnlPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [data, setData] = useState<PnlResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [preset, setPreset] = useState<DatePreset>('fy');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
   const [expandedProject, setExpandedProject] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const range = preset === 'custom'
-        ? { start: customStart, end: customEnd }
-        : getDateRange(preset);
+  const pnlUrl = (() => {
+    if (preset === 'custom' && (!customStart || !customEnd)) return null;
+    const range = preset === 'custom'
+      ? { start: customStart, end: customEnd }
+      : getDateRange(preset);
+    const params = new URLSearchParams();
+    if (projectId) params.set('projectId', projectId);
+    if (range.start) params.set('startDate', range.start);
+    if (range.end) params.set('endDate', range.end);
+    return `/api/finance/project-pnl?${params.toString()}`;
+  })();
 
-      const params = new URLSearchParams();
-      if (projectId) params.set('projectId', projectId);
-      if (range.start) params.set('startDate', range.start);
-      if (range.end) params.set('endDate', range.end);
-
-      const res = await fetch(`/api/finance/project-pnl?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to fetch P&L data');
-      const json = await res.json();
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, preset, customStart, customEnd]);
-
-  useEffect(() => {
-    if (preset === 'custom' && (!customStart || !customEnd)) return;
-    fetchData();
-  }, [fetchData, preset, customStart, customEnd]);
+  const { data, isLoading: loading, error: fetchError, mutate } = useSWRFetch<PnlResponse>(pnlUrl);
 
   if (loading) return <PageSkeleton />;
 
-  if (error) {
+  if (fetchError) {
     return (
       <div className="p-6 space-y-6">
         <PageHeader title="Project P&L Statement" description="Revenue, costs, and profitability per project" />
         <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30 p-6 text-center">
-          <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
-          <Button variant="outline" className="mt-3" onClick={fetchData}>
+          <p className="text-sm text-red-700 dark:text-red-300">{fetchError.message}</p>
+          <Button variant="outline" className="mt-3" onClick={() => mutate()}>
             Retry
           </Button>
         </div>

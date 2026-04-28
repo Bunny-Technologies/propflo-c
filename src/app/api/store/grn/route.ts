@@ -2,6 +2,30 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
 
+interface GRNItemInput {
+  description: string;
+  orderedQty: number;
+  receivedQty: number;
+  acceptedQty: number;
+  rejectedQty?: number;
+  rejectionReason?: string | null;
+}
+
+async function generateGRNNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  const last = await prisma.goodsReceivedNote.findFirst({
+    where: { grnNumber: { startsWith: `GRN-${year}-` } },
+    orderBy: { receivedDate: 'desc' },
+    select: { grnNumber: true },
+  });
+  let seq = 1;
+  if (last) {
+    const parts = last.grnNumber.split('-');
+    seq = parseInt(parts[parts.length - 1]) + 1;
+  }
+  return `GRN-${year}-${String(seq).padStart(4, '0')}`;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -33,14 +57,21 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.grnNumber || !body.poId || !body.receivedById) {
-      return apiError('grnNumber, poId and receivedById are required');
+    if (!body.poId || !body.receivedById) {
+      return apiError('poId and receivedById are required');
     }
 
-    const { items, ...grnData } = body;
+    const grnNumber: string = body.grnNumber || (await generateGRNNumber());
+
+    const items: GRNItemInput[] | undefined = body.items;
+
     const grn = await prisma.goodsReceivedNote.create({
       data: {
-        ...grnData,
+        grnNumber,
+        poId: body.poId,
+        receivedById: body.receivedById,
+        receivedDate: body.receivedDate ? new Date(body.receivedDate) : new Date(),
+        remarks: body.remarks ?? null,
         items: items?.length ? { create: items } : undefined,
       },
       include: { items: true },

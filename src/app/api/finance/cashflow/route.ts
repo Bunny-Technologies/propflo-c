@@ -1,6 +1,6 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 
 const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -15,9 +15,9 @@ function monthRange(offset: number): { month: number; year: number; start: Date;
   return { month: d.getMonth() + 1, year: d.getFullYear(), start, end };
 }
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (req, _ctx) => {
   try {
-    const projectId = new URL(request.url).searchParams.get('projectId');
+    const projectId = new URL(req.url).searchParams.get('projectId');
     if (!projectId) return apiError('projectId is required');
 
     const months = Array.from({ length: 6 }, (_, i) => monthRange(i));
@@ -66,7 +66,6 @@ export async function GET(request: NextRequest) {
         }),
       ]);
 
-    // Avg maintenance collected over last 3 distinct calendar months
     const billByMonth = new Map<string, bigint>();
     for (const b of recentPaidBills) {
       const key = `${b.year}-${b.month}`;
@@ -149,4 +148,4 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.FINANCE);

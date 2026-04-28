@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
 import { formatINR } from '@/utils/format-currency';
 
 type PlanKey = 'GROWTH' | 'PROFESSIONAL' | 'ENTERPRISE';
@@ -131,12 +132,15 @@ export default function UpgradePage() {
       if (!res.ok) {
         const data = await res.json();
         setError(data.error ?? 'Failed to upgrade');
+        toast.error('Failed to upgrade plan');
         return;
       }
 
+      toast.success('Plan upgraded successfully');
       router.push('/settings/billing?upgraded=1');
     } catch {
       setError('Network error. Please try again.');
+      toast.error('Failed to upgrade plan');
     } finally {
       setSubmitting(false);
     }

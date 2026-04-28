@@ -1,25 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { hashPassword, signToken } from '@/lib/auth-utils';
 import { apiSuccess } from '@/lib/api-error';
 
+const registerSchema = z.object({
+  name: z.string().min(1, 'Name is required'),
+  email: z.string().email('Invalid email address'),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
+  orgSlug: z.string().optional(),
+});
+
 export async function POST(request: NextRequest) {
   try {
-    const { name, email, password, orgSlug } = await request.json();
-
-    if (!name || !email || !password) {
+    const body = await request.json();
+    const parsed = registerSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Name, email, and password are required' },
-        { status: 400 }
+        { error: 'Validation failed', details: parsed.error.flatten().fieldErrors },
+        { status: 400 },
       );
     }
-
-    if (password.length < 8) {
-      return NextResponse.json(
-        { error: 'Password must be at least 8 characters' },
-        { status: 400 }
-      );
-    }
+    const { name, email, password, orgSlug } = parsed.data;
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {

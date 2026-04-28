@@ -1,16 +1,37 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { TableFilters, useTableFilters, type FilterConfig } from '@/components/shared/table-filters';
 import { Button } from '@/components/ui/button';
 import { useProjectStore } from '@/stores/project-store';
 import { formatINR } from '@/utils/format-currency';
 import { formatIST } from '@/utils/format-date';
 import { Receipt, AlertTriangle, RefreshCw, Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import Link from 'next/link';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { CreateDialog } from '@/components/shared/create-dialog';
+
+const INVOICE_STATUS_FILTERS: FilterConfig[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { label: 'Draft', value: 'DRAFT' },
+      { label: 'Sent', value: 'SENT' },
+      { label: 'Paid', value: 'PAID' },
+      { label: 'Partially Paid', value: 'PARTIALLY_PAID' },
+      { label: 'Overdue', value: 'OVERDUE' },
+      { label: 'Cancelled', value: 'CANCELLED' },
+    ],
+  },
+];
 
 interface InvoiceRow {
   id: string;
@@ -35,60 +56,59 @@ interface Pagination {
 
 const MONTH_SHORT = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+const exportColumns = [
+  { header: 'Invoice #', accessor: 'invoiceNumber' },
+  { header: 'Tenant', accessor: (r) => r.tenant.companyName },
+  { header: 'Period', accessor: (r) => `${MONTH_SHORT[r.month]} ${r.year}` },
+  { header: 'Rent', accessor: (r) => Number(r.rentAmount), format: 'currency' },
+  { header: 'CAM', accessor: (r) => Number(r.camAmount), format: 'currency' },
+  { header: 'Net Payable', accessor: (r) => Number(r.netPayable), format: 'currency' },
+  { header: 'Due Date', accessor: 'dueDate', format: 'date' },
+  { header: 'Status', accessor: 'status' },
+] satisfies ExportColumn<InvoiceRow>[];
+
 export default function LeaseInvoicesPage() {
   const currentProject = useProjectStore((s) => s.currentProject);
   const projectId = currentProject?.id ?? null;
 
-  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
-  const [pagination, setPagination] = useState<Pagination | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [generating, setGenerating] = useState(false);
-  const [genMonth, setGenMonth] = useState(new Date().getMonth() + 1);
-  const [genYear, setGenYear] = useState(new Date().getFullYear());
-  const [showGenForm, setShowGenForm] = useState(false);
+  const { search, setSearch, filters, updateFilter, clearFilters, dateRange, setDateRange, buildQueryString } = useTableFilters();
 
-  const fetchInvoices = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      const res = await fetch(`/api/leasing/invoices?${params}`);
-      if (!res.ok) throw new Error('Failed to fetch invoices');
-      const json = await res.json();
-      setInvoices(json.data);
-      setPagination(json.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, page]);
+  const qs = buildQueryString();
+  const invoicesUrl = projectId ? `/api/leasing/invoices?page=${page}&limit=20&${qs}` : null;
+  const { data: invoicesResponse, isLoading: loading, error: swrError, mutate } = useSWRFetch<{ data: InvoiceRow[]; pagination: Pagination }>(invoicesUrl);
+  const invoices = invoicesResponse?.data ?? [];
+  const pagination = invoicesResponse?.pagination ?? null;
+  const error = swrError?.message ?? null;
 
-  useEffect(() => { fetchInvoices(); }, [fetchInvoices]);
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
 
-  const handleGenerate = async () => {
-    if (!projectId) return;
-    setGenerating(true);
-    try {
-      const res = await fetch('/api/leasing/invoices/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId, month: genMonth, year: genYear }),
-      });
-      if (!res.ok) throw new Error('Failed to generate invoices');
-      const json = await res.json();
-      alert(`Generated ${json.generated} invoice(s)`);
-      setShowGenForm(false);
-      fetchInvoices();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Generation failed');
-    } finally {
-      setGenerating(false);
-    }
-  };
+  const monthOptions = MONTH_SHORT.slice(1).map((m, i) => ({ value: String(i + 1), label: m }));
+
+  const generateInvoiceAction = projectId ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />Generate Invoice</Button>}
+      title="Generate Lease Invoices"
+      description="Generate monthly invoices for all active leases in this project"
+      submitLabel="Generate"
+      endpoint="/api/leasing/invoices/generate"
+      onSuccess={(created) => {
+        const result = created as { generated?: number } | null;
+        toast.success(`Generated ${result?.generated ?? 0} invoice(s)`);
+        mutate();
+      }}
+      fields={[
+        { name: 'month', label: 'Month', type: 'select', required: true, defaultValue: String(currentMonth), options: monthOptions },
+        { name: 'year', label: 'Year', type: 'number', required: true, defaultValue: currentYear, min: '2000' },
+      ]}
+      buildPayload={(form) => ({
+        projectId,
+        month: parseInt(form.month, 10),
+        year: parseInt(form.year, 10),
+      })}
+    />
+  ) : null;
 
   if (!projectId) {
     return (
@@ -112,7 +132,7 @@ export default function LeaseInvoicesPage() {
           icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
           message="Failed to load invoices"
           description={error}
-          action={<Button variant="outline" onClick={fetchInvoices}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
         />
       </div>
     );
@@ -124,47 +144,32 @@ export default function LeaseInvoicesPage() {
         title="Lease Invoices"
         description="Generate and track lease rental invoices"
         action={
-          <Button onClick={() => setShowGenForm(!showGenForm)}>
-            <Plus className="mr-2 h-4 w-4" />Generate Invoice
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={invoices} columns={exportColumns} filename="lease-invoices" />
+            {generateInvoiceAction}
+          </div>
         }
       />
 
-      {showGenForm && (
-        <div className="rounded-lg border p-4 bg-muted/30 flex flex-wrap gap-4 items-end">
-          <div>
-            <label className="text-sm font-medium block mb-1">Month</label>
-            <select
-              className="rounded-md border px-3 py-2 text-sm bg-background"
-              value={genMonth}
-              onChange={(e) => setGenMonth(parseInt(e.target.value))}
-            >
-              {MONTH_SHORT.slice(1).map((m, i) => (
-                <option key={i + 1} value={i + 1}>{m}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="text-sm font-medium block mb-1">Year</label>
-            <input
-              type="number"
-              className="rounded-md border px-3 py-2 text-sm bg-background w-24"
-              value={genYear}
-              onChange={(e) => setGenYear(parseInt(e.target.value))}
-            />
-          </div>
-          <Button onClick={handleGenerate} disabled={generating}>
-            {generating ? 'Generating...' : 'Generate'}
-          </Button>
-          <Button variant="outline" onClick={() => setShowGenForm(false)}>Cancel</Button>
-        </div>
-      )}
+      <TableFilters
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search invoices..."
+        filters={INVOICE_STATUS_FILTERS}
+        activeFilters={filters}
+        onFilterChange={updateFilter}
+        onClearFilters={clearFilters}
+        showDateRange={true}
+        dateRange={dateRange}
+        onDateRangeChange={(from, to) => setDateRange({ from, to })}
+      />
 
       {invoices.length === 0 ? (
         <EmptyState
           icon={<Receipt className="h-8 w-8 text-muted-foreground" />}
           message="No lease invoices"
           description="Invoices will be generated based on active lease agreements."
+          action={generateInvoiceAction ?? undefined}
         />
       ) : (
         <>

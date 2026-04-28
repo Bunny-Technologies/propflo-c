@@ -3,10 +3,11 @@
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { AlertTriangle } from 'lucide-react';
+import { errorReporter } from '@/lib/error-reporter';
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error(error);
+    errorReporter.captureException(error, { route: window.location.pathname });
   }, [error]);
 
   return (

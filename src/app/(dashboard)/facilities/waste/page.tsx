@@ -1,8 +1,17 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
+import { useProjectStore } from '@/stores/project-store';
 import { formatINR } from '@/utils/format-currency';
 import { formatIST } from '@/utils/format-date';
+import { ExportButton } from '@/components/shared/export-button';
+import { CreateDialog } from '@/components/shared/create-dialog';
+import { PageHeader } from '@/components/shared/page-header';
+import { EmptyState } from '@/components/shared/empty-state';
+import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { Button } from '@/components/ui/button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { Plus, Recycle, AlertTriangle, RefreshCw } from 'lucide-react';
 
 interface WasteEntry {
   id: string;
@@ -16,10 +25,22 @@ interface WasteEntry {
   remarks: string | null;
 }
 
-interface ProjectOption { id: string; name: string; }
+const WASTE_TYPE_OPTIONS = [
+  { value: 'DRY', label: 'Dry' },
+  { value: 'WET', label: 'Wet' },
+  { value: 'E_WASTE', label: 'E-Waste' },
+  { value: 'CONSTRUCTION', label: 'Construction' },
+  { value: 'BIOMEDICAL', label: 'Biomedical' },
+];
 
-const WASTE_TYPES = ['DRY', 'WET', 'E_WASTE', 'CONSTRUCTION', 'BIOMEDICAL'];
-const wasteLabel: Record<string, string> = { DRY: 'Dry', WET: 'Wet', E_WASTE: 'E-Waste', CONSTRUCTION: 'Construction', BIOMEDICAL: 'Biomedical' };
+const wasteLabel: Record<string, string> = {
+  DRY: 'Dry',
+  WET: 'Wet',
+  E_WASTE: 'E-Waste',
+  CONSTRUCTION: 'Construction',
+  BIOMEDICAL: 'Biomedical',
+};
+
 const wasteColor: Record<string, string> = {
   DRY: 'bg-yellow-100 text-yellow-800',
   WET: 'bg-green-100 text-green-800',
@@ -29,74 +50,101 @@ const wasteColor: Record<string, string> = {
 };
 
 export default function WasteManagementPage() {
-  const [entries, setEntries] = useState<WasteEntry[]>([]);
-  const [projects, setProjects] = useState<ProjectOption[]>([]);
-  const [projectId, setProjectId] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({
-    date: new Date().toISOString().split('T')[0],
-    wasteType: 'DRY',
-    quantity: '',
-    vendorName: '',
-    vehicleNumber: '',
-    cost: '',
-    remarks: '',
-  });
+  const projectId = useProjectStore((s) => s.currentProjectId);
+  const today = new Date().toISOString().split('T')[0];
 
-  useEffect(() => {
-    fetch('/api/sales/projects?limit=100').then((r) => r.json()).then((d) => {
-      const list = d.data || [];
-      setProjects(list);
-      if (list.length > 0 && !projectId) setProjectId(list[0].id);
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const entriesUrl = projectId ? `/api/facilities/waste?projectId=${projectId}&limit=50` : null;
+  const { data: entriesResponse, isLoading: loading, error, mutate } = useSWRFetch<{ data: WasteEntry[] }>(entriesUrl);
+  const entries = entriesResponse?.data ?? [];
 
-  const loadEntries = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const r = await fetch(`/api/facilities/waste?projectId=${projectId}&limit=50`);
-      const d = await r.json();
-      setEntries(d.data || []);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => { loadEntries(); }, [loadEntries]);
-
-  const addEntry = async () => {
-    if (!form.quantity) return;
-    await fetch('/api/facilities/waste', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        projectId,
-        ...form,
-        cost: form.cost ? Math.round(parseFloat(form.cost) * 100) : 0,
-      }),
-    });
-    setForm({ date: new Date().toISOString().split('T')[0], wasteType: 'DRY', quantity: '', vendorName: '', vehicleNumber: '', cost: '', remarks: '' });
-    setShowAdd(false);
-    loadEntries();
-  };
+  const wasteExportColumns: ExportColumn<WasteEntry>[] = [
+    { header: 'Date', accessor: 'date', format: 'date' },
+    { header: 'Waste Type', accessor: 'wasteType' },
+    { header: 'Quantity', accessor: (r) => String(r.quantity) },
+    { header: 'Unit', accessor: 'unit' },
+    { header: 'Vendor', accessor: (r) => r.vendorName || '' },
+    { header: 'Vehicle', accessor: (r) => r.vehicleNumber || '' },
+    { header: 'Cost', accessor: 'cost', format: 'currency' },
+    { header: 'Remarks', accessor: (r) => r.remarks || '' },
+  ];
 
   const totalDry = entries.filter((e) => e.wasteType === 'DRY').reduce((s, e) => s + e.quantity, 0);
   const totalWet = entries.filter((e) => e.wasteType === 'WET').reduce((s, e) => s + e.quantity, 0);
   const totalCost = entries.reduce((s, e) => s + Number(e.cost || 0), 0);
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Waste Management</h1>
-        <div className="flex gap-3">
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="rounded border px-3 py-2 text-sm">
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <button onClick={() => setShowAdd(!showAdd)} className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700">Log Entry</button>
-        </div>
+  const createEntryAction = projectId ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />Log Entry</Button>}
+      title="Log Waste Entry"
+      description="Record waste disposal collection"
+      submitLabel="Save entry"
+      successMessage="Waste entry logged"
+      endpoint="/api/facilities/waste"
+      size="lg"
+      onSuccess={() => mutate()}
+      fields={[
+        { name: 'date', label: 'Date', type: 'date', required: true, defaultValue: today },
+        { name: 'wasteType', label: 'Waste Type', type: 'select', required: true, options: WASTE_TYPE_OPTIONS, defaultValue: 'DRY' },
+        { name: 'quantity', label: 'Quantity (kg)', type: 'number', required: true, step: '0.1', placeholder: 'e.g. 25.5' },
+        { name: 'cost', label: 'Disposal Cost (₹)', type: 'currency', helperText: 'In rupees, stored as paise' },
+        { name: 'vendorName', label: 'Vendor Name', type: 'text', placeholder: 'Disposal vendor' },
+        { name: 'vehicleNumber', label: 'Vehicle Number', type: 'text', placeholder: 'e.g. KA-01-AB-1234' },
+        { name: 'remarks', label: 'Remarks', type: 'textarea', span: 2 },
+      ]}
+      buildPayload={(form) => ({
+        projectId,
+        date: form.date,
+        wasteType: form.wasteType,
+        quantity: parseFloat(form.quantity || '0'),
+        vendorName: form.vendorName || null,
+        vehicleNumber: form.vehicleNumber || null,
+        cost: form.cost ? Math.round(parseFloat(form.cost) * 100) : 0,
+        remarks: form.remarks || null,
+      })}
+    />
+  ) : null;
+
+  if (!projectId) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Waste Management" description="Track waste segregation and disposal" />
+        <EmptyState
+          icon={<Recycle className="h-8 w-8 text-muted-foreground" />}
+          message="No project selected"
+          description="Select a project from the top bar to view waste logs."
+        />
       </div>
+    );
+  }
+
+  if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Waste Management" description="Track waste segregation and disposal" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load waste entries"
+          description={error.message}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 space-y-6">
+      <PageHeader
+        title="Waste Management"
+        description="Track waste segregation and disposal"
+        action={
+          <div className="flex items-center gap-2">
+            <ExportButton data={entries} columns={wasteExportColumns} filename="waste-management" />
+            {createEntryAction}
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="rounded-lg border bg-white p-4 dark:bg-gray-800">
@@ -113,30 +161,13 @@ export default function WasteManagementPage() {
         </div>
       </div>
 
-      {showAdd && (
-        <div className="rounded-lg border bg-white p-4 dark:bg-gray-800">
-          <h3 className="mb-3 font-semibold">Log Waste Entry</h3>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <select value={form.wasteType} onChange={(e) => setForm({ ...form, wasteType: e.target.value })} className="rounded border px-3 py-2 text-sm">
-              {WASTE_TYPES.map((t) => <option key={t} value={t}>{wasteLabel[t]}</option>)}
-            </select>
-            <input type="number" placeholder="Quantity (kg)" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <input placeholder="Vendor Name" value={form.vendorName} onChange={(e) => setForm({ ...form, vendorName: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <input placeholder="Vehicle Number" value={form.vehicleNumber} onChange={(e) => setForm({ ...form, vehicleNumber: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <input type="number" placeholder="Cost (₹)" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <input placeholder="Remarks" value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} className="col-span-2 rounded border px-3 py-2 text-sm" />
-          </div>
-          <button onClick={addEntry} className="mt-3 rounded bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700">Save</button>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="space-y-3">{[1, 2, 3, 4].map((i) => <div key={i} className="h-12 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />)}</div>
-      ) : entries.length === 0 ? (
-        <div className="rounded-lg border bg-white p-12 text-center dark:bg-gray-800">
-          <p className="text-gray-500">No waste entries logged. Click &quot;Log Entry&quot; to start tracking.</p>
-        </div>
+      {entries.length === 0 ? (
+        <EmptyState
+          icon={<Recycle className="h-8 w-8 text-muted-foreground" />}
+          message="No waste entries logged"
+          description="Log daily waste collection to track segregation and disposal cost."
+          action={createEntryAction ?? undefined}
+        />
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-white dark:bg-gray-800">
           <table className="w-full text-sm">

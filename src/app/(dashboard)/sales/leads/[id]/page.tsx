@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
 import { useParams } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -73,8 +74,13 @@ export default function LeadDetailPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type, title, description: description ?? '' }),
       });
-      if (res.ok) fetchLead();
-    } catch { /* silent */ }
+      if (res.ok) {
+        toast.success('Activity logged');
+        fetchLead();
+      }
+    } catch {
+      toast.error('Failed to log activity');
+    }
   };
 
   const handleAddNote = async () => {

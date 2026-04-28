@@ -1,16 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { Button } from '@/components/ui/button';
+import { CreateDialog } from '@/components/shared/create-dialog';
 import { useProjectStore } from '@/stores/project-store';
 import {
   Plus, AlertTriangle, ChevronDown, ChevronRight, ChevronLeft,
-  Clock, MapPin, Image as ImageIcon,
+  Clock, MapPin, Image as ImageIcon, RefreshCw,
 } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
 
 interface Snag {
   id: string;
@@ -49,6 +53,19 @@ function daysSince(dateStr: string): number {
   return Math.floor(diff / (1000 * 60 * 60 * 24));
 }
 
+const exportColumns = [
+  { header: 'Location', accessor: 'location' },
+  { header: 'Category', accessor: 'category' },
+  { header: 'Description', accessor: 'description' },
+  { header: 'Status', accessor: 'status' },
+  { header: 'Tower', accessor: (r: Snag) => r.towerName || '' },
+  { header: 'Floor', accessor: (r: Snag) => r.floor != null ? String(r.floor) : '' },
+  { header: 'Assigned To', accessor: (r: Snag) => r.assignedTo || '' },
+  { header: 'Identified Date', accessor: 'identifiedDate', format: 'date' },
+  { header: 'Rectified Date', accessor: 'rectifiedDate', format: 'date' },
+  { header: 'Verified Date', accessor: 'verifiedDate', format: 'date' },
+] satisfies ExportColumn<Snag>[];
+
 function AgingBadge({ days }: { days: number }) {
   let color = 'text-emerald-600 bg-emerald-50 border-emerald-200';
   if (days > 30) color = 'text-red-700 bg-red-50 border-red-200';
@@ -65,38 +82,64 @@ function AgingBadge({ days }: { days: number }) {
 
 export default function HandoverSnagsPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [snags, setSnags] = useState<Snag[]>([]);
-  const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, totalPages: 0 });
-  const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   const [filterStatus, setFilterStatus] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [filterTower, setFilterTower] = useState('');
 
-  const fetchSnags = useCallback(async (page = 1) => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ projectId, page: String(page), limit: '20' });
-      if (filterStatus) params.set('status', filterStatus);
-      if (filterCategory) params.set('category', filterCategory);
-      if (filterTower) params.set('towerName', filterTower);
+  const snagsUrl = projectId ? (() => {
+    const params = new URLSearchParams({ projectId, page: String(page), limit: '20' });
+    if (filterStatus) params.set('status', filterStatus);
+    if (filterCategory) params.set('category', filterCategory);
+    if (filterTower) params.set('towerName', filterTower);
+    return `/api/construction/snags?${params}`;
+  })() : null;
 
-      const res = await fetch(`/api/construction/snags?${params}`);
-      const json = await res.json();
-      if (res.ok) {
-        setSnags(json.data);
-        setPagination(json.pagination);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, filterStatus, filterCategory, filterTower]);
-
-  useEffect(() => { fetchSnags(1); }, [fetchSnags]);
+  const { data: response, isLoading: loading, error, mutate } = useSWRFetch<{ data: Snag[]; pagination: Pagination }>(snagsUrl);
+  const snags = response?.data || [];
+  const pagination = response?.pagination || { page: 1, limit: 20, total: 0, totalPages: 0 };
 
   const uniqueTowers = [...new Set(snags.map((s) => s.towerName).filter(Boolean))] as string[];
+
+  const reportSnagAction = projectId ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />Report Snag</Button>}
+      title="Report a Snag"
+      description="Capture a defect identified during inspection or handover"
+      submitLabel="Report snag"
+      successMessage="Snag reported"
+      endpoint="/api/construction/snags"
+      onSuccess={() => mutate()}
+      size="lg"
+      fields={[
+        { name: 'location', label: 'Location', type: 'text', required: true, placeholder: 'e.g. Master bedroom — west wall', span: 2 },
+        { name: 'category', label: 'Category', type: 'select', required: true, options: SNAG_CATEGORIES.map((c) => ({ value: c, label: c })) },
+        { name: 'status', label: 'Status', type: 'select', defaultValue: 'IDENTIFIED', options: SNAG_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, ' ') })) },
+        { name: 'towerName', label: 'Tower', type: 'text', placeholder: 'e.g. Tower A' },
+        { name: 'floor', label: 'Floor', type: 'number', step: '1', placeholder: 'e.g. 3' },
+        { name: 'unitId', label: 'Unit ID', type: 'text', placeholder: 'Optional cuid', span: 2 },
+        { name: 'assignedTo', label: 'Assigned To', type: 'text', placeholder: 'Vendor or staff member', span: 2 },
+        { name: 'description', label: 'Description', type: 'textarea', required: true, span: 2, rows: 3, placeholder: 'Describe the snag…' },
+        { name: 'photoUrl', label: 'Photo URL', type: 'text', span: 2, placeholder: 'Optional uploaded image link' },
+        { name: 'identifiedDate', label: 'Identified Date', type: 'date', defaultValue: new Date().toISOString().slice(0, 10) },
+      ]}
+      buildPayload={(form) => ({
+        projectId,
+        unitId: form.unitId.trim() || null,
+        towerName: form.towerName.trim() || null,
+        floor: form.floor ? parseInt(form.floor, 10) : null,
+        location: form.location.trim(),
+        category: form.category,
+        description: form.description.trim(),
+        status: form.status || 'IDENTIFIED',
+        assignedTo: form.assignedTo.trim() || null,
+        photoUrl: form.photoUrl.trim() || null,
+        identifiedDate: form.identifiedDate || new Date().toISOString().slice(0, 10),
+      })}
+    />
+  ) : null;
 
   if (!projectId) {
     return (
@@ -112,12 +155,31 @@ export default function HandoverSnagsPage() {
 
   if (loading && snags.length === 0) return <PageSkeleton />;
 
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Handover Snags" description="Track and resolve snags reported during handover" action={reportSnagAction} />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load snags"
+          description={error?.message || 'Failed to load snags'}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6">
       <PageHeader
         title="Handover Snags"
         description="Track and resolve snags reported during handover"
-        action={<Button disabled><Plus className="mr-2 h-4 w-4" />Report Snag</Button>}
+        action={
+          <div className="flex items-center gap-2">
+            <ExportButton data={snags} columns={exportColumns} filename="handover-snags" />
+            {reportSnagAction}
+          </div>
+        }
       />
 
       {/* Filters */}
@@ -125,7 +187,7 @@ export default function HandoverSnagsPage() {
         <select
           className="rounded-md border border-input bg-background px-3 py-2 text-sm"
           value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
+          onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }}
         >
           <option value="">All Statuses</option>
           {SNAG_STATUSES.map((s) => (
@@ -136,7 +198,7 @@ export default function HandoverSnagsPage() {
         <select
           className="rounded-md border border-input bg-background px-3 py-2 text-sm"
           value={filterCategory}
-          onChange={(e) => setFilterCategory(e.target.value)}
+          onChange={(e) => { setFilterCategory(e.target.value); setPage(1); }}
         >
           <option value="">All Categories</option>
           {SNAG_CATEGORIES.map((c) => (
@@ -147,7 +209,7 @@ export default function HandoverSnagsPage() {
         <select
           className="rounded-md border border-input bg-background px-3 py-2 text-sm"
           value={filterTower}
-          onChange={(e) => setFilterTower(e.target.value)}
+          onChange={(e) => { setFilterTower(e.target.value); setPage(1); }}
         >
           <option value="">All Towers</option>
           {uniqueTowers.map((t) => (
@@ -175,6 +237,7 @@ export default function HandoverSnagsPage() {
           icon={<AlertTriangle className="h-8 w-8 text-muted-foreground" />}
           message="No handover snags"
           description="Snags reported by buyers during handover inspections will appear here."
+          action={reportSnagAction ?? undefined}
         />
       ) : (
         <div className="rounded-lg border">
@@ -221,7 +284,7 @@ export default function HandoverSnagsPage() {
                   variant="outline"
                   size="sm"
                   disabled={pagination.page <= 1}
-                  onClick={() => fetchSnags(pagination.page - 1)}
+                  onClick={() => setPage(pagination.page - 1)}
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
@@ -229,7 +292,7 @@ export default function HandoverSnagsPage() {
                   variant="outline"
                   size="sm"
                   disabled={pagination.page >= pagination.totalPages}
-                  onClick={() => fetchSnags(pagination.page + 1)}
+                  onClick={() => setPage(pagination.page + 1)}
                 >
                   <ChevronRight className="h-4 w-4" />
                 </Button>

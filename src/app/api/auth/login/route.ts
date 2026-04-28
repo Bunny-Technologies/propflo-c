@@ -1,15 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword, signToken } from '@/lib/auth-utils';
 import { apiSuccess } from '@/lib/api-error';
 
+const loginSchema = z.object({
+  email: z.string().email('Invalid email address'),
+  password: z.string().min(1, 'Password is required'),
+});
+
 export async function POST(request: NextRequest) {
   try {
-    const { email, password } = await request.json();
-
-    if (!email || !password) {
-      return NextResponse.json({ error: 'Email and password are required' }, { status: 400 });
+    const body = await request.json();
+    const parsed = loginSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Validation failed', details: parsed.error.flatten().fieldErrors },
+        { status: 400 },
+      );
     }
+    const { email, password } = parsed.data;
 
     const user = await prisma.user.findUnique({
       where: { email },
@@ -41,7 +51,7 @@ export async function POST(request: NextRequest) {
       data: { lastLoginAt: new Date() },
     });
 
-    const body = {
+    const responseBody = {
       user: {
         id: user.id,
         name: user.name,
@@ -52,7 +62,7 @@ export async function POST(request: NextRequest) {
       },
     };
 
-    const response = apiSuccess(body);
+    const response = apiSuccess(responseBody);
 
     response.cookies.set('neev-token', token, {
       httpOnly: true,

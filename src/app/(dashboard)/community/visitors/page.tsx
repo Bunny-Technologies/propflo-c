@@ -1,18 +1,64 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { CreateDialog } from '@/components/shared/create-dialog';
+import { TableFilters, useTableFilters, type FilterConfig } from '@/components/shared/table-filters';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useProjectStore } from '@/stores/project-store';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
 import {
-  Plus, Eye, UserPlus, ChevronDown, ChevronUp,
+  Eye, UserPlus, LogIn, ChevronDown, ChevronUp,
   QrCode, MessageCircle, X, ChevronLeft, ChevronRight,
-  Package, Car,
+  Package, Car, AlertTriangle, RefreshCw,
 } from 'lucide-react';
+import { toast } from 'sonner';
+
+const VISITOR_FILTERS: FilterConfig[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { label: 'Checked In', value: 'CHECKED_IN' },
+      { label: 'Checked Out', value: 'CHECKED_OUT' },
+      { label: 'Expected', value: 'EXPECTED' },
+      { label: 'Cancelled', value: 'CANCELLED' },
+    ],
+  },
+  {
+    key: 'purpose',
+    label: 'Purpose',
+    options: [
+      { label: 'Delivery', value: 'DELIVERY' },
+      { label: 'Guest', value: 'GUEST' },
+      { label: 'Service', value: 'SERVICE' },
+      { label: 'Official', value: 'OFFICIAL' },
+    ],
+  },
+];
+
+const visitorExportColumns = [
+  { header: 'Visitor Name', accessor: 'visitorName' },
+  { header: 'Phone', accessor: (r: VisitorEntry) => r.visitorPhone || '' },
+  { header: 'Company', accessor: (r: VisitorEntry) => r.visitorCompany || '' },
+  { header: 'Purpose', accessor: 'purpose' },
+  { header: 'Status', accessor: 'status' },
+  { header: 'Pre-Approved', accessor: (r: VisitorEntry) => r.preApproved ? 'Yes' : 'No' },
+  { header: 'Expected At', accessor: 'expectedAt', format: 'date' },
+  { header: 'Check In', accessor: 'checkIn', format: 'date' },
+  { header: 'Check Out', accessor: 'checkOut', format: 'date' },
+  { header: 'Vehicle', accessor: (r: VisitorEntry) => r.vehicleNumber || '' },
+  { header: 'Delivery Provider', accessor: (r: VisitorEntry) => r.deliveryProvider || '' },
+  { header: 'Cab Provider', accessor: (r: VisitorEntry) => r.cabProvider || '' },
+  { header: 'Resident', accessor: (r: VisitorEntry) => r.resident?.name || '' },
+  { header: 'Unit', accessor: (r: VisitorEntry) => r.resident?.unit?.unitNumber || '' },
+] satisfies ExportColumn<VisitorEntry>[];
 
 interface VisitorEntry {
   id: string;
@@ -79,40 +125,21 @@ const INITIAL_FORM: FormData = {
 
 export default function VisitorsPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [visitors, setVisitors] = useState<VisitorEntry[]>([]);
-  const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, totalPages: 0 });
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const { search, setSearch, filters, updateFilter, clearFilters, buildQueryString } = useTableFilters();
 
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchVisitors = useCallback(async (page: number) => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ projectId, page: String(page), limit: '20' });
-      if (search) params.set('search', search);
-      if (statusFilter) params.set('status', statusFilter);
-
-      const res = await fetch(`/api/community/visitors?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to fetch');
-      const json = await res.json() as { data: VisitorEntry[]; pagination: Pagination };
-      setVisitors(json.data);
-      setPagination(json.pagination);
-    } catch {
-      setVisitors([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, search, statusFilter]);
-
-  useEffect(() => {
-    fetchVisitors(1);
-  }, [fetchVisitors]);
+  const qs = buildQueryString();
+  const visitorsUrl = projectId ? `/api/community/visitors?projectId=${projectId}&page=${page}&limit=20&${qs}` : null;
+  const { data: visitorsResponse, isLoading, error: swrError, mutate } = useSWRFetch<{ data: VisitorEntry[]; pagination: Pagination }>(visitorsUrl);
+  const visitors = visitorsResponse?.data ?? [];
+  const pagination = visitorsResponse?.pagination ?? { page: 1, limit: 20, total: 0, totalPages: 0 };
+  const error = swrError?.message ?? null;
+  const loading = isLoading;
 
   const handlePurposeChange = (newPurpose: string) => {
     setFormData(p => ({
@@ -153,12 +180,16 @@ export default function VisitorsPage() {
         body: JSON.stringify(body),
       });
       if (res.ok) {
+        toast.success('Visitor pre-approved');
         setShowForm(false);
         setFormData(INITIAL_FORM);
-        fetchVisitors(1);
+        setPage(1);
+        mutate();
+      } else {
+        toast.error('Failed to pre-approve visitor');
       }
     } catch {
-      // user sees no change
+      toast.error('Failed to pre-approve visitor');
     } finally {
       setSubmitting(false);
     }
@@ -172,15 +203,83 @@ export default function VisitorsPage() {
 
   if (loading && visitors.length === 0) return <PageSkeleton />;
 
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Visitors" description="Track visitor entries and approvals" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load visitors"
+          description={error}
+          action={<Button variant="outline" onClick={() => { setPage(1); mutate(); }}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6">
       <PageHeader
         title="Visitors"
         description="Track visitor entries and approvals"
         action={
-          <Button onClick={() => setShowForm(true)}>
-            <UserPlus className="mr-2 h-4 w-4" />Pre-approve Visitor
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={visitors} columns={visitorExportColumns} filename="visitors" />
+            {projectId && (
+              <CreateDialog
+                trigger={<Button variant="outline"><LogIn className="mr-2 h-4 w-4" />Log Visitor</Button>}
+                title="Log Walk-in Visitor"
+                description="Record a visitor checking in at the gate"
+                submitLabel="Log visitor"
+                successMessage="Visitor logged"
+                endpoint="/api/community/visitors"
+                onSuccess={() => { setPage(1); mutate(); }}
+                fields={[
+                  { name: 'visitorName', label: 'Visitor Name', type: 'text', required: true, span: 2 },
+                  { name: 'visitorPhone', label: 'Phone (10 digits)', type: 'tel', placeholder: '9876543210', helperText: 'Optional. Saved as +91XXXXXXXXXX' },
+                  { name: 'visitorCompany', label: 'Company', type: 'text' },
+                  { name: 'purpose', label: 'Purpose', type: 'select', required: true, defaultValue: 'GUEST', options: [
+                    { value: 'GUEST', label: 'Guest' },
+                    { value: 'DELIVERY', label: 'Delivery' },
+                    { value: 'SERVICE', label: 'Service' },
+                    { value: 'CAB', label: 'Cab' },
+                    { value: 'FOOD_DELIVERY', label: 'Food Delivery' },
+                    { value: 'COURIER', label: 'Courier' },
+                    { value: 'AGENT', label: 'Agent' },
+                    { value: 'OTHER', label: 'Other' },
+                  ]},
+                  { name: 'vehicleNumber', label: 'Vehicle Number', type: 'text', placeholder: 'TS 09 AB 1234' },
+                  { name: 'gateNumber', label: 'Gate Number', type: 'text' },
+                  { name: 'remarks', label: 'Remarks', type: 'textarea', span: 2 },
+                ]}
+                validate={(form) => {
+                  if (form.visitorPhone) {
+                    const digits = form.visitorPhone.replace(/\D/g, '');
+                    if (digits.length !== 10) return 'Phone must be 10 digits';
+                  }
+                  return null;
+                }}
+                buildPayload={(form) => {
+                  const phoneDigits = form.visitorPhone?.replace(/\D/g, '') ?? '';
+                  return {
+                    projectId,
+                    visitorName: form.visitorName,
+                    visitorPhone: phoneDigits ? `+91${phoneDigits}` : null,
+                    visitorCompany: form.visitorCompany || null,
+                    purpose: form.purpose,
+                    vehicleNumber: form.vehicleNumber ? form.vehicleNumber.toUpperCase() : null,
+                    gateNumber: form.gateNumber || null,
+                    remarks: form.remarks || null,
+                    preApproved: false,
+                    status: 'CHECKED_IN',
+                  };
+                }}
+              />
+            )}
+            <Button onClick={() => setShowForm(true)}>
+              <UserPlus className="mr-2 h-4 w-4" />Pre-approve Visitor
+            </Button>
+          </div>
         }
       />
 
@@ -284,30 +383,15 @@ export default function VisitorsPage() {
         </div>
       )}
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <div className="relative">
-          <Eye className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search name or phone…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 w-56"
-          />
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-        >
-          <option value="">All Statuses</option>
-          <option value="EXPECTED">Expected</option>
-          <option value="APPROVED">Approved</option>
-          <option value="CHECKED_IN">Checked In</option>
-          <option value="CHECKED_OUT">Checked Out</option>
-          <option value="REJECTED">Rejected</option>
-        </select>
-      </div>
+      <TableFilters
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search name or phone..."
+        filters={VISITOR_FILTERS}
+        activeFilters={filters}
+        onFilterChange={updateFilter}
+        onClearFilters={clearFilters}
+      />
 
       {/* Table */}
       {visitors.length === 0 && !loading ? (
@@ -353,10 +437,10 @@ export default function VisitorsPage() {
             Showing {(pagination.page - 1) * pagination.limit + 1}–{Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total}
           </span>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={pagination.page <= 1} onClick={() => fetchVisitors(pagination.page - 1)}>
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
               <ChevronLeft className="h-4 w-4" />Prev
             </Button>
-            <Button variant="outline" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => fetchVisitors(pagination.page + 1)}>
+            <Button variant="outline" size="sm" disabled={page >= pagination.totalPages} onClick={() => setPage(p => p + 1)}>
               Next<ChevronRight className="h-4 w-4" />
             </Button>
           </div>

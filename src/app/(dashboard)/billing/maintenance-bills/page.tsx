@@ -1,16 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { TableFilters, useTableFilters, type FilterConfig } from '@/components/shared/table-filters';
 import { Button } from '@/components/ui/button';
 import { formatINR } from '@/utils/format-currency';
 import { useProjectStore } from '@/stores/project-store';
 import {
-  Plus, Receipt, ChevronDown, ChevronRight, ChevronLeft,
+  Plus, Receipt, ChevronDown, ChevronRight, ChevronLeft, RefreshCw,
 } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { CreateDialog } from '@/components/shared/create-dialog';
 
 interface BillLineItem {
   id: string;
@@ -63,38 +68,51 @@ const MONTH_NAMES = [
 
 const BILL_STATUSES = ['GENERATED', 'SENT', 'PAID', 'OVERDUE', 'PARTIALLY_PAID'];
 
+const BILL_FILTERS: FilterConfig[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { label: 'Generated', value: 'GENERATED' },
+      { label: 'Sent', value: 'SENT' },
+      { label: 'Paid', value: 'PAID' },
+      { label: 'Partially Paid', value: 'PARTIALLY_PAID' },
+      { label: 'Overdue', value: 'OVERDUE' },
+    ],
+  },
+  {
+    key: 'month',
+    label: 'Month',
+    options: MONTH_NAMES.slice(1).map((m, i) => ({ label: m, value: String(i + 1) })),
+  },
+];
+
 export default function MaintenanceBillsPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [bills, setBills] = useState<MaintenanceBill[]>([]);
-  const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, totalPages: 0 });
-  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const { search, setSearch, filters: tableFilters, updateFilter, clearFilters, buildQueryString } = useTableFilters();
 
-  const [filterStatus, setFilterStatus] = useState('');
-  const [filterMonth, setFilterMonth] = useState('');
-  const [filterYear, setFilterYear] = useState('');
+  const billsQs = buildQueryString();
+  const billsUrl = projectId ? `/api/billing/maintenance-bills?projectId=${projectId}&page=${page}&limit=20&${billsQs}` : null;
+  const { data: billsResponse, isLoading: loading, error: swrError, mutate } = useSWRFetch<{ data: MaintenanceBill[]; pagination: Pagination }>(billsUrl);
+  const bills = billsResponse?.data ?? [];
+  const pagination = billsResponse?.pagination ?? { page: 1, limit: 20, total: 0, totalPages: 0 };
+  const error = swrError?.message ?? null;
 
-  const fetchBills = useCallback(async (page = 1) => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ projectId, page: String(page), limit: '20' });
-      if (filterStatus) params.set('status', filterStatus);
-      if (filterMonth) params.set('month', filterMonth);
-      if (filterYear) params.set('year', filterYear);
-
-      const res = await fetch(`/api/billing/maintenance-bills?${params}`);
-      const json = await res.json();
-      if (res.ok) {
-        setBills(json.data);
-        setPagination(json.pagination);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, filterStatus, filterMonth, filterYear]);
-
-  useEffect(() => { fetchBills(1); }, [fetchBills]);
+  const exportColumns = [
+    { header: 'Bill #', accessor: 'billNumber' },
+    { header: 'Resident', accessor: (r: MaintenanceBill) => r.resident.name },
+    { header: 'Unit', accessor: (r: MaintenanceBill) => r.resident.unit?.unitNumber ?? '' },
+    { header: 'Period', accessor: (r: MaintenanceBill) => `${MONTH_NAMES[r.month]} ${r.year}` },
+    { header: 'Subtotal', accessor: 'subtotal', format: 'currency' },
+    { header: 'Penalty', accessor: 'penaltyAmount', format: 'currency' },
+    { header: 'Interest', accessor: 'interestAmount', format: 'currency' },
+    { header: 'Total', accessor: 'totalAmount', format: 'currency' },
+    { header: 'Paid', accessor: 'paidAmount', format: 'currency' },
+    { header: 'Status', accessor: 'status' },
+    { header: 'Due Date', accessor: 'dueDate', format: 'date' },
+  ] satisfies ExportColumn<MaintenanceBill>[];
 
   if (!projectId) {
     return (
@@ -110,52 +128,84 @@ export default function MaintenanceBillsPage() {
 
   if (loading && bills.length === 0) return <PageSkeleton />;
 
-  const currentYear = new Date().getFullYear();
-  const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Maintenance Bills" description="Generate and manage monthly maintenance bills" />
+        <EmptyState
+          icon={<Receipt className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load maintenance bills"
+          description={error}
+          action={<Button variant="outline" onClick={() => { setPage(1); mutate(); }}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
       <PageHeader
         title="Maintenance Bills"
         description="Generate and manage monthly maintenance bills"
-        action={<Button disabled><Plus className="mr-2 h-4 w-4" />Generate Bills</Button>}
+        action={
+          <div className="flex items-center gap-2">
+            <ExportButton data={bills} columns={exportColumns} filename="maintenance-bills" />
+            {projectId && (
+              <CreateDialog
+                trigger={<Button><Plus className="mr-2 h-4 w-4" />Generate Bills</Button>}
+                title="Generate Maintenance Bills"
+                description="Generate monthly bills for all active residents in this project."
+                submitLabel="Generate"
+                successMessage="Maintenance bills generated"
+                endpoint="/api/billing/maintenance-bills/generate"
+                onSuccess={() => mutate()}
+                size="lg"
+                fields={[
+                  { name: 'month', label: 'Month', type: 'select', required: true,
+                    defaultValue: String(new Date().getMonth() + 1),
+                    options: MONTH_NAMES.slice(1).map((m, i) => ({ value: String(i + 1), label: m })),
+                  },
+                  { name: 'year', label: 'Year', type: 'number', required: true,
+                    defaultValue: String(new Date().getFullYear()),
+                    min: '2020', max: '2100',
+                  },
+                  { name: 'camCharge', label: 'CAM Charges (₹)', type: 'currency', helperText: 'Per resident' },
+                  { name: 'corpusFund', label: 'Corpus Fund (₹)', type: 'currency' },
+                  { name: 'sinkingFund', label: 'Sinking Fund (₹)', type: 'currency' },
+                  { name: 'waterCharge', label: 'Water Charges (₹)', type: 'currency' },
+                  { name: 'powerCharge', label: 'Power Backup (₹)', type: 'currency' },
+                  { name: 'parkingCharge', label: 'Parking (₹)', type: 'currency' },
+                  { name: 'clubCharge', label: 'Club House (₹)', type: 'currency' },
+                  { name: 'nonOccupancyCharge', label: 'Non-Occupancy (₹)', type: 'currency' },
+                ]}
+                buildPayload={(form) => ({
+                  projectId,
+                  month: parseInt(form.month),
+                  year: parseInt(form.year),
+                  camCharge: Math.round(parseFloat(form.camCharge || '0') * 100),
+                  corpusFund: Math.round(parseFloat(form.corpusFund || '0') * 100),
+                  sinkingFund: Math.round(parseFloat(form.sinkingFund || '0') * 100),
+                  waterCharge: Math.round(parseFloat(form.waterCharge || '0') * 100),
+                  powerCharge: Math.round(parseFloat(form.powerCharge || '0') * 100),
+                  parkingCharge: Math.round(parseFloat(form.parkingCharge || '0') * 100),
+                  clubCharge: Math.round(parseFloat(form.clubCharge || '0') * 100),
+                  nonOccupancyCharge: Math.round(parseFloat(form.nonOccupancyCharge || '0') * 100),
+                })}
+              />
+            )}
+          </div>
+        }
       />
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <select
-          className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-        >
-          <option value="">All Statuses</option>
-          {BILL_STATUSES.map((s) => (
-            <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
-          ))}
-        </select>
-
-        <select
-          className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-          value={filterMonth}
-          onChange={(e) => setFilterMonth(e.target.value)}
-        >
-          <option value="">All Months</option>
-          {MONTH_NAMES.slice(1).map((m, i) => (
-            <option key={i + 1} value={String(i + 1)}>{m}</option>
-          ))}
-        </select>
-
-        <select
-          className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-          value={filterYear}
-          onChange={(e) => setFilterYear(e.target.value)}
-        >
-          <option value="">All Years</option>
-          {yearOptions.map((y) => (
-            <option key={y} value={String(y)}>{y}</option>
-          ))}
-        </select>
-      </div>
+      <TableFilters
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search bills..."
+        filters={BILL_FILTERS}
+        activeFilters={tableFilters}
+        onFilterChange={updateFilter}
+        onClearFilters={clearFilters}
+      />
 
       {/* Table */}
       {bills.length === 0 ? (
@@ -209,16 +259,16 @@ export default function MaintenanceBillsPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={pagination.page <= 1}
-                  onClick={() => fetchBills(pagination.page - 1)}
+                  disabled={page <= 1}
+                  onClick={() => setPage(p => Math.max(1, p - 1))}
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={pagination.page >= pagination.totalPages}
-                  onClick={() => fetchBills(pagination.page + 1)}
+                  disabled={page >= pagination.totalPages}
+                  onClick={() => setPage(p => p + 1)}
                 >
                   <ChevronRight className="h-4 w-4" />
                 </Button>

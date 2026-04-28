@@ -11,6 +11,7 @@ import { ActivityFeed } from '@/components/dashboard/activity-feed';
 import { AgentDashboard } from '@/components/dashboard/agent-dashboard';
 import { AlertTriangle } from 'lucide-react';
 import { formatCompactINR } from '@/utils/format-currency';
+import { useRealtime } from '@/hooks/use-realtime';
 
 const SalesFunnel = dynamic(() => import('@/components/dashboard/sales-funnel').then((m) => ({ default: m.SalesFunnel })), { ssr: false });
 const FinancialSummary = dynamic(() => import('@/components/dashboard/financial-summary').then((m) => ({ default: m.FinancialSummary })), { ssr: false });
@@ -127,6 +128,11 @@ export default function DashboardPage() {
     }, 30_000);
     return () => clearInterval(interval);
   }, [fetchData]);
+
+  useRealtime('payment_received', () => fetchData());
+  useRealtime('ticket_updated', () => fetchData());
+  useRealtime('lead_created', () => fetchData());
+  useRealtime('booking_created', () => fetchData());
 
   if (loading) return <PageSkeleton />;
   if (!data) return null;

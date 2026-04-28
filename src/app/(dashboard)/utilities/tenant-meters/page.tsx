@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback, Fragment } from 'react';
+import { useState, Fragment } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
@@ -57,10 +59,6 @@ export default function TenantMetersPage() {
   const currentProject = useProjectStore((s) => s.currentProject);
   const projectId = currentProject?.id ?? null;
 
-  const [meters, setMeters] = useState<Meter[]>([]);
-  const [pagination, setPagination] = useState<Pagination | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
   const [showAddForm, setShowAddForm] = useState(false);
@@ -74,25 +72,15 @@ export default function TenantMetersPage() {
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkEntries, setBulkEntries] = useState<{ meterId: string; currentReading: string; readingDate: string }[]>([]);
 
-  const fetchMeters = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ projectId, page: String(page), limit: '100' });
-      const res = await fetch(`/api/utilities/tenant-meters?${params}`);
-      if (!res.ok) throw new Error('Failed to fetch meters');
-      const json = await res.json();
-      setMeters(json.data);
-      setPagination(json.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, page]);
+  const [mutationError, setMutationError] = useState<string | null>(null);
 
-  useEffect(() => { fetchMeters(); }, [fetchMeters]);
+  const metersUrl = projectId
+    ? `/api/utilities/tenant-meters?${new URLSearchParams({ projectId, page: String(page), limit: '100' })}`
+    : null;
+  const { data: metersResponse, isLoading: loading, error: fetchError, mutate } = useSWRFetch<{ data: Meter[]; pagination: Pagination }>(metersUrl);
+  const meters = metersResponse?.data ?? [];
+  const pagination = metersResponse?.pagination ?? null;
+  const error = fetchError?.message ?? mutationError;
 
   const handleAddMeter = async () => {
     if (!projectId || !addForm.meterNumber || !addForm.meterType) return;
@@ -117,9 +105,11 @@ export default function TenantMetersPage() {
       }
       setShowAddForm(false);
       setAddForm(EMPTY_FORM);
-      fetchMeters();
+      toast.success('Meter added');
+      mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create meter');
+      setMutationError(err instanceof Error ? err.message : 'Failed to create meter');
+      toast.error('Failed to add meter');
     } finally {
       setSaving(false);
     }
@@ -143,9 +133,11 @@ export default function TenantMetersPage() {
       }
       setReadingMeterId(null);
       setReadingForm({ currentReading: '', readingDate: new Date().toISOString().slice(0, 10) });
-      fetchMeters();
+      toast.success('Meter reading saved');
+      mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add reading');
+      setMutationError(err instanceof Error ? err.message : 'Failed to add reading');
+      toast.error('Failed to save meter reading');
     } finally {
       setSavingReading(false);
     }
@@ -167,9 +159,11 @@ export default function TenantMetersPage() {
       }
       setBulkMode(false);
       setBulkEntries([]);
-      fetchMeters();
+      toast.success('Bulk readings submitted');
+      mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Bulk entry failed');
+      setMutationError(err instanceof Error ? err.message : 'Bulk entry failed');
+      toast.error('Failed to submit bulk readings');
     } finally {
       setSavingReading(false);
     }
@@ -207,7 +201,7 @@ export default function TenantMetersPage() {
           icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
           message="Failed to load meters"
           description={error}
-          action={<Button variant="outline" onClick={() => { setError(null); fetchMeters(); }}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+          action={<Button variant="outline" onClick={() => { setMutationError(null); mutate(); }}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
         />
       </div>
     );

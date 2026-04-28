@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -9,9 +9,21 @@ import { StatCard } from '@/components/shared/stat-card';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { Button } from '@/components/ui/button';
 import { useProjectStore } from '@/stores/project-store';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { formatINR } from '@/utils/format-currency';
 import { Clock, Download, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+
+const agingExportColumns = [
+  { header: 'Party Name', accessor: 'partyName' },
+  { header: 'Total Due', accessor: 'totalDue', format: 'currency' },
+  { header: '0-30 Days', accessor: 'bucket0_30', format: 'currency' },
+  { header: '31-60 Days', accessor: 'bucket31_60', format: 'currency' },
+  { header: '61-90 Days', accessor: 'bucket61_90', format: 'currency' },
+  { header: '90+ Days', accessor: 'bucket90Plus', format: 'currency' },
+] satisfies ExportColumn<AgingRow>[];
 
 interface AgingRow {
   partyName: string;
@@ -56,33 +68,12 @@ function exportToExcel(data: AgingRow[], type: TabType) {
 export default function AgingPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
   const [tab, setTab] = useState<TabType>('receivables');
-  const [data, setData] = useState<AgingRow[]>([]);
-  const [totalOutstanding, setTotalOutstanding] = useState('0');
-  const [totalOverdue, setTotalOverdue] = useState('0');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/finance/aging?type=${tab}&projectId=${projectId}`);
-      if (!res.ok) throw new Error('Failed to load aging data');
-      const json: AgingResponse = await res.json();
-      setData(json.data ?? []);
-      setTotalOutstanding(json.totalOutstanding ?? '0');
-      setTotalOverdue(json.totalOverdue ?? '0');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, tab]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const url = projectId ? `/api/finance/aging?type=${tab}&projectId=${projectId}` : null;
+  const { data: response, isLoading: loading, error: fetchError } = useSWRFetch<AgingResponse>(url);
+  const data = response?.data ?? [];
+  const totalOutstanding = response?.totalOutstanding ?? '0';
+  const totalOverdue = response?.totalOverdue ?? '0';
 
   const columns: ColumnDef<AgingRow>[] = useMemo(
     () => [
@@ -137,13 +128,13 @@ export default function AgingPage() {
 
   if (loading) return <PageSkeleton />;
 
-  if (error) {
+  if (fetchError) {
     return (
       <div className="p-6 space-y-6">
         <PageHeader title="Aging Reports" description="Receivables and payables aging analysis" />
         <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30 p-4 flex items-center gap-3">
           <AlertTriangle className="h-5 w-5 text-red-600" />
-          <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
+          <p className="text-sm text-red-700 dark:text-red-400">{fetchError.message}</p>
         </div>
       </div>
     );
@@ -155,10 +146,13 @@ export default function AgingPage() {
         title="Aging Reports"
         description="Receivables and payables aging analysis"
         action={
-          <Button variant="outline" onClick={() => exportToExcel(data, tab)}>
-            <Download className="mr-2 h-4 w-4" />
-            Export to Excel
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={data} columns={agingExportColumns} filename={`aging-${tab}`} />
+            <Button variant="outline" onClick={() => exportToExcel(data, tab)}>
+              <Download className="mr-2 h-4 w-4" />
+              Export to Excel
+            </Button>
+          </div>
         }
       />
 

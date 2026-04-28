@@ -1,10 +1,10 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (req, _ctx) => {
   try {
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(req.url);
     const projectId = searchParams.get('projectId');
     const status = searchParams.get('status');
     const page = parseInt(searchParams.get('page') || '1');
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
       prisma.payment.findMany({
         where,
         include: {
-          booking: { select: { bookingNumber: true, customerName: true, projectId: true } },
+          booking: { select: { bookingNumber: true, customerName: true } },
           milestone: { select: { name: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -30,4 +30,4 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess({ data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (error) { return apiServerError(error); }
-}
+}, ROLE_GROUPS.FINANCE);

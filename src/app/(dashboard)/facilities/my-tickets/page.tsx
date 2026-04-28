@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -65,14 +66,16 @@ export default function MyTicketsPage() {
       if (newStatus === 'RESOLVED') {
         body.resolvedAt = new Date().toISOString();
       }
-      await fetch(`/api/facilities/helpdesk/${ticketId}`, {
+      const res = await fetch(`/api/facilities/helpdesk/${ticketId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      if (!res.ok) throw new Error('Failed to update');
+      toast.success(`Ticket ${newStatus === 'RESOLVED' ? 'resolved' : 'started'}`);
       await fetchTickets();
     } catch {
-      // ignore
+      toast.error('Failed to update ticket status');
     } finally {
       setUpdating(null);
     }

@@ -18,8 +18,10 @@ export function apiSuccess(data: unknown, status = 200) {
   return NextResponse.json(serializeBigInt(data), { status });
 }
 
-export function apiError(message: string, status = 400) {
-  return NextResponse.json({ error: message }, { status });
+export function apiError(message: string, status = 400, details?: Record<string, string[]>) {
+  const body: Record<string, unknown> = { error: message };
+  if (details) body.details = details;
+  return NextResponse.json(body, { status });
 }
 
 export function apiNotFound(entity = 'Resource') {

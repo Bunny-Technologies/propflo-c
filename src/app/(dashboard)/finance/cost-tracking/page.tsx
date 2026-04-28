@@ -1,6 +1,5 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -8,6 +7,7 @@ import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { useProjectStore } from '@/stores/project-store';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { formatINR } from '@/utils/format-currency';
 import { BarChart3, AlertTriangle } from 'lucide-react';
 
@@ -94,32 +94,9 @@ const STATUS_LABEL: Record<string, string> = {
 export default function CostTrackingPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
   const projectName = useProjectStore((s) => s.currentProject?.name);
-  const [data, setData] = useState<CostTrackingResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!projectId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/finance/cost-tracking?projectId=${projectId}`);
-      if (!res.ok) throw new Error('Failed to fetch cost tracking data');
-      const json = await res.json();
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const url = projectId ? `/api/finance/cost-tracking?projectId=${projectId}` : null;
+  const { data, isLoading: loading, error: fetchError, mutate } = useSWRFetch<CostTrackingResponse>(url);
 
   if (loading) return <PageSkeleton />;
 
@@ -136,13 +113,13 @@ export default function CostTrackingPage() {
     );
   }
 
-  if (error) {
+  if (fetchError) {
     return (
       <div className="p-6 space-y-6">
         <PageHeader title="Cost Tracking" description="BOQ estimate vs actual spend per category" />
         <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30 p-6 text-center">
-          <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
-          <Button variant="outline" className="mt-3" onClick={fetchData}>Retry</Button>
+          <p className="text-sm text-red-700 dark:text-red-300">{fetchError.message}</p>
+          <Button variant="outline" className="mt-3" onClick={() => mutate()}>Retry</Button>
         </div>
       </div>
     );

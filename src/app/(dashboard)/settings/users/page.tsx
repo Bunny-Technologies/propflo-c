@@ -2,18 +2,15 @@
 
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
+import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Users, Shield, X, KeyRound, Trash2, RefreshCw } from 'lucide-react';
-import { useEffect, useState, useCallback } from 'react';
+import { Plus, Users, Shield, X, KeyRound, Trash2, RefreshCw, AlertTriangle } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 import { useAuthStore } from '@/stores/auth-store';
-
-interface AuthUser {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-}
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 
 interface CashGrant {
   id: string;
@@ -44,10 +41,16 @@ const permissionBadge: Record<string, { label: string; classes: string }> = {
 
 export default function UserManagementPage() {
   const user = useAuthStore((s) => s.user);
-  const [grants, setGrants] = useState<CashGrant[]>([]);
-  const [activeCount, setActiveCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
+  const isAdmin = user ? ADMIN_ROLES.includes(user.role) : false;
+
+  const grantsUrl = isAdmin ? '/api/cash/access' : null;
+  const { data: grantsResponse, isLoading: grantsLoading, error: grantsError, mutate: mutateGrants } = useSWRFetch<{ grants: CashGrant[]; activeCount: number }>(grantsUrl);
+  const grants = grantsResponse?.grants ?? [];
+  const activeCount = grantsResponse?.activeCount ?? 0;
+
+  const membersUrl = isAdmin ? '/api/org/members' : null;
+  const { data: membersResponse } = useSWRFetch<{ members: OrgUser[] }>(membersUrl);
+  const orgUsers = membersResponse?.members ?? [];
 
   const [showGrantForm, setShowGrantForm] = useState(false);
   const [grantUserId, setGrantUserId] = useState('');
@@ -60,33 +63,6 @@ export default function UserManagementPage() {
   const [resetPin, setResetPin] = useState('');
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [resetError, setResetError] = useState('');
-
-  const isAdmin = user ? ADMIN_ROLES.includes(user.role) : false;
-
-  const fetchGrants = useCallback(async () => {
-    try {
-      const res = await fetch('/api/cash/access');
-      if (res.ok) {
-        const data = await res.json();
-        setGrants(data.grants);
-        setActiveCount(data.activeCount);
-      }
-    } catch { /* ignore */ }
-  }, []);
-
-  useEffect(() => {
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    if (isAdmin) {
-      fetchGrants();
-      fetch('/api/org/members')
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => { if (data?.members) setOrgUsers(data.members); })
-        .catch(() => {});
-    }
-  }, [isAdmin, fetchGrants]);
 
   const handleGrant = async () => {
     setGrantError('');
@@ -105,12 +81,14 @@ export default function UserManagementPage() {
         setGrantError(err.error || 'Failed to grant access');
         return;
       }
+      toast.success('Cash access granted');
       setShowGrantForm(false);
       setGrantUserId('');
       setGrantPermission('FULL_ACCESS');
       setGrantPin('');
-      await fetchGrants();
+      await mutateGrants();
     } catch {
+      toast.error('Failed to grant cash access');
       setGrantError('Network error');
     } finally {
       setGrantSubmitting(false);
@@ -121,8 +99,13 @@ export default function UserManagementPage() {
     if (!confirm('Revoke cash access for this user?')) return;
     try {
       const res = await fetch(`/api/cash/access/${userId}`, { method: 'DELETE' });
-      if (res.ok) await fetchGrants();
-    } catch { /* ignore */ }
+      if (res.ok) {
+        toast.success('Cash access revoked');
+        await mutateGrants();
+      }
+    } catch {
+      toast.error('Failed to revoke cash access');
+    }
   };
 
   const handleResetPin = async () => {
@@ -142,9 +125,11 @@ export default function UserManagementPage() {
         setResetError(err.error || 'Failed to reset PIN');
         return;
       }
+      toast.success('PIN reset successfully');
       setResetUserId(null);
       setResetPin('');
     } catch {
+      toast.error('Failed to reset PIN');
       setResetError('Network error');
     } finally {
       setResetSubmitting(false);
@@ -158,10 +143,18 @@ export default function UserManagementPage() {
     (u) => !activeGrants.some((g) => g.userId === u.id),
   );
 
-  if (loading) {
+  if (isAdmin && grantsLoading) return <PageSkeleton />;
+
+  if (grantsError) {
     return (
-      <div className="p-6">
-        <div className="h-8 w-48 animate-pulse rounded bg-gray-200 dark:bg-zinc-800" />
+      <div className="p-6 space-y-6">
+        <PageHeader title="User Management" description="Manage team members, roles, and permissions" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load data"
+          description={grantsError.message}
+          action={<Button variant="outline" onClick={() => mutateGrants()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
       </div>
     );
   }

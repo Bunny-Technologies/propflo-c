@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { CreateDialog } from '@/components/shared/create-dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useProjectStore } from '@/stores/project-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { formatINR } from '@/utils/format-currency';
-import { Plus, ShoppingBag, X, Heart, Clock } from 'lucide-react';
+import { Plus, ShoppingBag, Heart, Clock, RefreshCw } from 'lucide-react';
 
 const CATEGORIES = [
   'FURNITURE', 'ELECTRONICS', 'VEHICLE', 'BOOKS', 'CLOTHING', 'SERVICES', 'RENTAL', 'OTHER',
@@ -61,52 +63,15 @@ function timeAgo(dateStr: string): string {
 
 export default function MarketplacePage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [classifieds, setClassifieds] = useState<Classified[]>([]);
-  const [loading, setLoading] = useState(true);
+  const userId = useAuthStore((s) => s.user?.id);
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [showForm, setShowForm] = useState(false);
   const [interested, setInterested] = useState<Set<string>>(new Set());
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [price, setPrice] = useState('');
-  const [category, setCategory] = useState<ClassifiedCategory>('OTHER');
-  const [submitting, setSubmitting] = useState(false);
-
-  const fetchClassifieds = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ projectId });
-      if (categoryFilter) params.set('category', categoryFilter);
-      const res = await fetch(`/api/community/marketplace?${params}`);
-      const json = await res.json();
-      setClassifieds(json.data ?? []);
-    } catch { /* empty */ } finally { setLoading(false); }
-  }, [projectId, categoryFilter]);
-
-  useEffect(() => { fetchClassifieds(); }, [fetchClassifieds]);
-
-  const handleCreate = async () => {
-    if (!title.trim() || !description.trim()) return;
-    setSubmitting(true);
-    try {
-      await fetch('/api/community/marketplace', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim(),
-          price: parseFloat(price) || 0,
-          category,
-          projectId,
-          sellerId: 'system',
-        }),
-      });
-      setTitle(''); setDescription(''); setPrice(''); setCategory('OTHER'); setShowForm(false);
-      fetchClassifieds();
-    } catch { /* empty */ } finally { setSubmitting(false); }
-  };
+  const marketplaceUrl = projectId
+    ? `/api/community/marketplace?projectId=${projectId}${categoryFilter ? `&category=${categoryFilter}` : ''}`
+    : null;
+  const { data: marketplaceResponse, isLoading: loading, error, mutate } = useSWRFetch<{ data: Classified[] }>(marketplaceUrl);
+  const classifieds = marketplaceResponse?.data ?? [];
 
   const toggleInterested = (id: string) => {
     setInterested((prev) => {
@@ -116,52 +81,56 @@ export default function MarketplacePage() {
     });
   };
 
+  const postClassifiedAction = projectId && userId ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />Post New</Button>}
+      title="Post Classified"
+      description="List an item for sale or rent in the community marketplace"
+      submitLabel="Post classified"
+      successMessage="Classified posted"
+      endpoint="/api/community/marketplace"
+      onSuccess={() => mutate()}
+      fields={[
+        { name: 'title', label: 'Title', type: 'text', required: true, span: 2, placeholder: 'e.g. 3-seater sofa' },
+        { name: 'description', label: 'Description', type: 'textarea', required: true, span: 2, rows: 4 },
+        { name: 'price', label: 'Price (₹)', type: 'currency', required: true, helperText: 'Enter 0 for "Free / Best offer"' },
+        { name: 'category', label: 'Category', type: 'select', required: true, defaultValue: 'OTHER', options: CATEGORIES.map((c) => ({ value: c, label: c.replace(/_/g, ' ') })) },
+      ]}
+      buildPayload={(form) => ({
+        projectId,
+        sellerId: userId,
+        title: form.title.trim(),
+        description: form.description.trim(),
+        price: parseFloat(form.price || '0'),
+        category: form.category || 'OTHER',
+      })}
+    />
+  ) : null;
+
   if (!projectId) return <div className="p-6"><EmptyState icon={<ShoppingBag className="h-8 w-8 text-muted-foreground" />} message="Select a project" description="Choose a project to browse the marketplace." /></div>;
   if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Marketplace" description="Buy, sell, and trade within your community" action={postClassifiedAction} />
+        <EmptyState
+          icon={<ShoppingBag className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load classifieds"
+          description={error.message}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
       <PageHeader
         title="Marketplace"
         description="Buy, sell, and trade within your community"
-        action={
-          <Button onClick={() => setShowForm(!showForm)}>
-            {showForm ? <><X className="mr-2 h-4 w-4" />Cancel</> : <><Plus className="mr-2 h-4 w-4" />Post New</>}
-          </Button>
-        }
+        action={postClassifiedAction}
       />
-
-      {showForm && (
-        <div className="rounded-xl border bg-white dark:bg-zinc-900 p-6 space-y-4">
-          <h3 className="font-semibold text-lg">Post a Classified</h3>
-          <Input placeholder="Title *" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <textarea
-            placeholder="Description *"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
-              <Input placeholder="Price (in rupees)" type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className="pl-7" />
-            </div>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as ClassifiedCategory)}
-              className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>
-              ))}
-            </select>
-          </div>
-          <Button onClick={handleCreate} disabled={submitting || !title.trim() || !description.trim()}>
-            {submitting ? 'Posting…' : 'Post Classified'}
-          </Button>
-        </div>
-      )}
 
       <div className="flex items-center gap-3">
         <select
@@ -181,6 +150,7 @@ export default function MarketplacePage() {
           icon={<ShoppingBag className="h-8 w-8 text-muted-foreground" />}
           message="No classifieds yet"
           description="Post items for sale or browse community listings."
+          action={postClassifiedAction ?? undefined}
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { Button } from '@/components/ui/button';
+import { CreateDialog } from '@/components/shared/create-dialog';
 import { useProjectStore } from '@/stores/project-store';
 import {
   Plus,
@@ -12,7 +14,16 @@ import {
   CheckCircle,
   AlertTriangle,
   CreditCard,
+  RefreshCw,
 } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+
+const CHECKLIST_STATUS_OPTIONS = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'IN_PROGRESS', label: 'In progress' },
+  { value: 'COMPLETED', label: 'Completed' },
+];
 
 interface UnitReadiness {
   unitId: string;
@@ -37,6 +48,20 @@ interface ReadinessSummary {
   pendingPayment: number;
   total: number;
 }
+
+const exportColumns = [
+  { header: 'Unit Number', accessor: 'unitNumber' },
+  { header: 'Tower', accessor: (r: UnitReadiness) => r.towerName || '' },
+  { header: 'Readiness %', accessor: 'readiness', format: 'percent' },
+  { header: 'Checklist Score %', accessor: 'checklistScore', format: 'percent' },
+  { header: 'Checklist Items', accessor: (r: UnitReadiness) => `${r.completedChecklistItems}/${r.totalChecklistItems}` },
+  { header: 'Snag Score %', accessor: 'snagScore', format: 'percent' },
+  { header: 'Open Snags', accessor: 'openSnags', format: 'number' },
+  { header: 'Closed Snags', accessor: 'closedSnags', format: 'number' },
+  { header: 'Total Snags', accessor: 'totalSnags', format: 'number' },
+  { header: 'Payment Score %', accessor: 'paymentScore', format: 'percent' },
+  { header: 'Overall Status', accessor: 'overallStatus' },
+] satisfies ExportColumn<UnitReadiness>[];
 
 function ProgressRing({
   score,
@@ -120,42 +145,36 @@ function ScoreBar({
 
 export default function HandoverChecklistsPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [units, setUnits] = useState<UnitReadiness[]>([]);
-  const [summary, setSummary] = useState<ReadinessSummary>({
-    ready: 0,
-    pendingSnags: 0,
-    pendingPayment: 0,
-    total: 0,
-  });
-  const [loading, setLoading] = useState(true);
 
-  const fetchReadiness = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const res = await fetch(
-        `/api/handover/readiness?projectId=${projectId}`,
-      );
-      const json = await res.json();
-      if (res.ok) {
-        setUnits(json.units ?? []);
-        setSummary(
-          json.summary ?? {
-            ready: 0,
-            pendingSnags: 0,
-            pendingPayment: 0,
-            total: 0,
-          },
-        );
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
+  const readinessUrl = projectId ? `/api/handover/readiness?projectId=${projectId}` : null;
+  const { data: response, isLoading: loading, error, mutate } = useSWRFetch<{ units: UnitReadiness[]; summary: ReadinessSummary }>(readinessUrl);
+  const units = response?.units ?? [];
+  const summary = response?.summary ?? { ready: 0, pendingSnags: 0, pendingPayment: 0, total: 0 };
 
-  useEffect(() => {
-    fetchReadiness();
-  }, [fetchReadiness]);
+  const newChecklistAction = projectId ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />New Checklist</Button>}
+      title="New Handover Checklist"
+      description="Start a fresh checklist for a unit"
+      submitLabel="Create checklist"
+      successMessage="Checklist created"
+      endpoint="/api/handover/checklists"
+      onSuccess={() => mutate()}
+      fields={[
+        { name: 'unitId', label: 'Unit ID', type: 'text', required: true, placeholder: 'cuid of the unit', span: 2 },
+        { name: 'inspectionDate', label: 'Inspection Date', type: 'date', defaultValue: new Date().toISOString().slice(0, 10) },
+        { name: 'overallStatus', label: 'Overall Status', type: 'select', options: CHECKLIST_STATUS_OPTIONS, defaultValue: 'PENDING' },
+        { name: 'inspectedById', label: 'Inspected By (User ID)', type: 'text', span: 2, helperText: 'Optional — user cuid of inspector' },
+      ]}
+      buildPayload={(form) => ({
+        projectId,
+        unitId: form.unitId.trim(),
+        inspectionDate: form.inspectionDate || null,
+        inspectedById: form.inspectedById.trim() || null,
+        overallStatus: form.overallStatus || 'PENDING',
+      })}
+    />
+  ) : null;
 
   if (!projectId) {
     return (
@@ -173,16 +192,30 @@ export default function HandoverChecklistsPage() {
 
   if (loading) return <PageSkeleton />;
 
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Handover Checklists" description="Readiness scores for units approaching possession" action={newChecklistAction} />
+        <EmptyState
+          icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load checklists"
+          description={error?.message || 'Failed to load checklists'}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6">
       <PageHeader
         title="Handover Checklists"
         description="Readiness scores for units approaching possession"
         action={
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            New Checklist
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={units} columns={exportColumns} filename="handover-checklists" />
+            {newChecklistAction}
+          </div>
         }
       />
 
@@ -250,6 +283,7 @@ export default function HandoverChecklistsPage() {
           }
           message="No handover checklists"
           description="Create handover checklists to ensure all items are verified before possession."
+          action={newChecklistAction ?? undefined}
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

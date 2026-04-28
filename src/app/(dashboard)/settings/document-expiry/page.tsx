@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
@@ -14,9 +14,14 @@ import {
   ArrowUpDown,
   ExternalLink,
   Filter,
+  RefreshCw,
 } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { Button } from '@/components/ui/button';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 
 type ExpiryStatus = 'EXPIRED' | 'CRITICAL' | 'WARNING' | 'OK';
 
@@ -89,8 +94,6 @@ type SortField = 'expiryDate' | 'name' | 'category';
 type SortDir = 'asc' | 'desc';
 
 export default function DocumentExpiryPage() {
-  const [data, setData] = useState<ExpiryData | null>(null);
-  const [loading, setLoading] = useState(false);
   const [sortField, setSortField] = useState<SortField>('expiryDate');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [filterCategory, setFilterCategory] = useState('All');
@@ -100,26 +103,11 @@ export default function DocumentExpiryPage() {
   const projectId = project?.id ?? null;
   const orgId = project?.orgId ?? null;
 
-  const fetchData = useCallback(async () => {
-    if (!orgId) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ orgId });
-      if (projectId) params.set('projectId', projectId);
-      const res = await fetch(`/api/settings/document-expiry?${params}`);
-      if (res.ok) {
-        setData(await res.json());
-      }
-    } catch {
-      /* graceful degradation */
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId, projectId]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const url = orgId
+    ? `/api/settings/document-expiry?${new URLSearchParams({ orgId, ...(projectId ? { projectId } : {}) })}`
+    : null;
+  const { data, isLoading: loading, error: fetchError, mutate } = useSWRFetch<ExpiryData>(url);
+  const error = fetchError?.message ?? null;
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
@@ -170,6 +158,28 @@ export default function DocumentExpiryPage() {
 
   if (loading) return <PageSkeleton />;
 
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Document Expiry Tracker" description="Monitor expiry dates across certifications, warranties, and contracts" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load document data"
+          description={error}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
+
+  const exportColumns = [
+    { header: 'Document', accessor: 'name' },
+    { header: 'Category', accessor: 'category' },
+    { header: 'Expiry Date', accessor: 'expiryDate', format: 'date' },
+    { header: 'Status', accessor: 'status' },
+    { header: 'Days Remaining', accessor: (r: ExpiryItem) => String(r.daysRemaining) },
+  ] satisfies ExportColumn<ExpiryItem>[];
+
   const summary = data?.summary ?? { expired: 0, critical: 0, warning: 0, ok: 0, total: 0 };
 
   function formatDate(iso: string) {
@@ -185,6 +195,7 @@ export default function DocumentExpiryPage() {
       <PageHeader
         title="Document Expiry Tracker"
         description="Monitor expiry dates across certifications, warranties, and contracts"
+        action={<ExportButton data={filteredItems} columns={exportColumns} filename="document-expiry" />}
       />
 
       {/* Alert summary cards */}

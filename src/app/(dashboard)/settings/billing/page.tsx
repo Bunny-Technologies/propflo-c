@@ -1,6 +1,8 @@
 'use client';
 
 import { PageHeader } from '@/components/shared/page-header';
+import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { EmptyState } from '@/components/shared/empty-state';
 import { Button } from '@/components/ui/button';
 import {
   CreditCard,
@@ -15,10 +17,12 @@ import {
   Users,
   Layers,
   BarChart3,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
-import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatINR } from '@/utils/format-currency';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 
 type SubscriptionPlan = 'STARTER' | 'GROWTH' | 'PROFESSIONAL' | 'ENTERPRISE';
 type SubscriptionStatus = 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED' | 'EXPIRED';
@@ -164,44 +168,27 @@ function daysBetween(a: Date, b: Date): number {
 
 export default function SubscriptionBillingPage() {
   const router = useRouter();
-  const [usage, setUsage] = useState<UsageData | null>(null);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [invoiceTotal, setInvoiceTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
 
-  const fetchData = useCallback(async () => {
-    try {
-      const [usageRes, invoiceRes] = await Promise.all([
-        fetch('/api/subscription/usage'),
-        fetch('/api/subscription/invoices'),
-      ]);
-      if (usageRes.ok) {
-        const data = await usageRes.json();
-        setUsage(data);
-      }
-      if (invoiceRes.ok) {
-        const data = await invoiceRes.json();
-        setInvoices(data.invoices ?? []);
-        setInvoiceTotal(data.total ?? 0);
-      }
-    } catch {
-      /* network error — page still renders */
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const { data: usage, isLoading: usageLoading, error: usageError, mutate: mutateUsage } = useSWRFetch<UsageData>('/api/subscription/usage');
+  const { data: invoiceResponse, isLoading: invoiceLoading, error: invoiceError, mutate: mutateInvoices } = useSWRFetch<{ invoices: Invoice[]; total: number }>('/api/subscription/invoices');
+  const invoices = invoiceResponse?.invoices ?? [];
+  const invoiceTotal = invoiceResponse?.total ?? 0;
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const loading = usageLoading || invoiceLoading;
+  const error = usageError || invoiceError;
 
-  if (loading) {
+  if (loading) return <PageSkeleton />;
+
+  if (error) {
     return (
       <div className="p-6 space-y-6">
-        <div className="h-8 w-64 animate-pulse rounded bg-gray-200 dark:bg-zinc-800" />
-        <div className="grid gap-4 md:grid-cols-2">
-          {[1, 2].map((i) => (
-            <div key={i} className="h-48 animate-pulse rounded-lg bg-gray-100 dark:bg-zinc-800" />
-          ))}
-        </div>
+        <PageHeader title="Subscription & Billing" description="Manage your plan, payment methods, and invoices" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load billing data"
+          description={error.message}
+          action={<Button variant="outline" onClick={() => { mutateUsage(); mutateInvoices(); }}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
       </div>
     );
   }

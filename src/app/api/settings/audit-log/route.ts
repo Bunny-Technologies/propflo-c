@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     const [data, total] = await prisma.$transaction([
       prisma.auditLog.findMany({
         where,
-        include: { user: { select: { name: true, email: true } } },
+        include: { user: { select: { id: true, name: true, email: true } } },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,

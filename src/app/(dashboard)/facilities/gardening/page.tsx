@@ -1,7 +1,18 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
+import { useProjectStore } from '@/stores/project-store';
+import { toast } from 'sonner';
 import { formatIST } from '@/utils/format-date';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { CreateDialog } from '@/components/shared/create-dialog';
+import { ExportButton } from '@/components/shared/export-button';
+import { PageHeader } from '@/components/shared/page-header';
+import { EmptyState } from '@/components/shared/empty-state';
+import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { Button } from '@/components/ui/button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { Plus, Trees, AlertTriangle, RefreshCw } from 'lucide-react';
 
 interface GardeningTask {
   id: string;
@@ -12,53 +23,29 @@ interface GardeningTask {
   nextDueDate: string | null;
 }
 
-interface ProjectOption { id: string; name: string; }
+const FREQUENCY_OPTIONS = [
+  { value: 'DAILY', label: 'Daily' },
+  { value: 'WEEKLY', label: 'Weekly' },
+  { value: 'MONTHLY', label: 'Monthly' },
+  { value: 'SEASONAL', label: 'Seasonal' },
+];
 
 export default function GardeningPage() {
-  const [tasks, setTasks] = useState<GardeningTask[]>([]);
-  const [projects, setProjects] = useState<ProjectOption[]>([]);
-  const [projectId, setProjectId] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ zone: '', activity: '', frequency: 'WEEKLY', assignedTo: '', nextDueDate: '' });
+  const projectId = useProjectStore((s) => s.currentProjectId);
 
-  useEffect(() => {
-    fetch('/api/sales/projects?limit=100').then((r) => r.json()).then((d) => {
-      const list = d.data || [];
-      setProjects(list);
-      if (list.length > 0 && !projectId) setProjectId(list[0].id);
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const loadTasks = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const r = await fetch(`/api/facilities/gardening?projectId=${projectId}&limit=100`);
-      const d = await r.json();
-      setTasks(d.data || []);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => { loadTasks(); }, [loadTasks]);
-
-  const addTask = async () => {
-    if (!form.zone || !form.activity) return;
-    await fetch('/api/facilities/gardening', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...form, projectId }),
-    });
-    setForm({ zone: '', activity: '', frequency: 'WEEKLY', assignedTo: '', nextDueDate: '' });
-    setShowAdd(false);
-    loadTasks();
-  };
+  const tasksUrl = projectId ? `/api/facilities/gardening?projectId=${projectId}&limit=100` : null;
+  const { data: tasksResponse, isLoading: loading, error, mutate } = useSWRFetch<{ data: GardeningTask[] }>(tasksUrl);
+  const tasks = tasksResponse?.data ?? [];
 
   const deleteTask = async (id: string) => {
-    await fetch(`/api/facilities/gardening/${id}`, { method: 'DELETE' });
-    loadTasks();
+    try {
+      const res = await fetch(`/api/facilities/gardening/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Failed to delete task');
+      toast.success('Gardening task removed');
+      mutate();
+    } catch {
+      toast.error('Failed to remove gardening task');
+    }
   };
 
   const grouped = tasks.reduce<Record<string, GardeningTask[]>>((acc, t) => {
@@ -68,43 +55,90 @@ export default function GardeningPage() {
 
   const freqLabel: Record<string, string> = { DAILY: 'Daily', WEEKLY: 'Weekly', MONTHLY: 'Monthly', SEASONAL: 'Seasonal' };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Gardening Schedule</h1>
-        <div className="flex gap-3">
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="rounded border px-3 py-2 text-sm">
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <button onClick={() => setShowAdd(!showAdd)} className="rounded bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700">Add Task</button>
-        </div>
+  const gardeningExportColumns: ExportColumn<GardeningTask>[] = [
+    { header: 'Zone', accessor: 'zone' },
+    { header: 'Activity', accessor: 'activity' },
+    { header: 'Frequency', accessor: 'frequency' },
+    { header: 'Assigned To', accessor: (r) => r.assignedTo || '' },
+    { header: 'Next Due Date', accessor: 'nextDueDate', format: 'date' },
+  ];
+
+  const createTaskAction = projectId ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />Add Task</Button>}
+      title="Add Gardening Task"
+      description="Schedule landscaping or gardening activity"
+      submitLabel="Create task"
+      successMessage="Gardening task added"
+      endpoint="/api/facilities/gardening"
+      onSuccess={() => mutate()}
+      fields={[
+        { name: 'zone', label: 'Zone', type: 'text', required: true, placeholder: 'e.g. Front Lawn, Tower B garden' },
+        { name: 'activity', label: 'Activity', type: 'text', required: true, placeholder: 'e.g. Lawn mowing, hedge trimming' },
+        { name: 'frequency', label: 'Frequency', type: 'select', required: true, options: FREQUENCY_OPTIONS, defaultValue: 'WEEKLY' },
+        { name: 'assignedTo', label: 'Assigned To', type: 'text', placeholder: 'Gardener or vendor' },
+        { name: 'nextDueDate', label: 'Next Due Date', type: 'date', span: 2 },
+      ]}
+      buildPayload={(form) => ({
+        projectId,
+        zone: form.zone,
+        activity: form.activity,
+        frequency: form.frequency,
+        assignedTo: form.assignedTo || null,
+        nextDueDate: form.nextDueDate ? new Date(form.nextDueDate).toISOString() : null,
+      })}
+    />
+  ) : null;
+
+  if (!projectId) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Gardening Schedule" description="Landscaping and gardening operations" />
+        <EmptyState
+          icon={<Trees className="h-8 w-8 text-muted-foreground" />}
+          message="No project selected"
+          description="Select a project from the top bar to view gardening tasks."
+        />
       </div>
+    );
+  }
 
-      {showAdd && (
-        <div className="rounded-lg border bg-white p-4 dark:bg-gray-800">
-          <h3 className="mb-3 font-semibold">Add Gardening Task</h3>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <input placeholder="Zone" value={form.zone} onChange={(e) => setForm({ ...form, zone: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <input placeholder="Activity" value={form.activity} onChange={(e) => setForm({ ...form, activity: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })} className="rounded border px-3 py-2 text-sm">
-              <option value="DAILY">Daily</option>
-              <option value="WEEKLY">Weekly</option>
-              <option value="MONTHLY">Monthly</option>
-              <option value="SEASONAL">Seasonal</option>
-            </select>
-            <input placeholder="Assigned To" value={form.assignedTo} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <input type="date" value={form.nextDueDate} onChange={(e) => setForm({ ...form, nextDueDate: e.target.value })} className="rounded border px-3 py-2 text-sm" />
+  if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Gardening Schedule" description="Landscaping and gardening operations" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load gardening tasks"
+          description={error.message}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 space-y-6">
+      <PageHeader
+        title="Gardening Schedule"
+        description="Landscaping and gardening operations"
+        action={
+          <div className="flex items-center gap-2">
+            <ExportButton data={tasks} columns={gardeningExportColumns} filename="gardening-tasks" />
+            {createTaskAction}
           </div>
-          <button onClick={addTask} className="mt-3 rounded bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700">Save</button>
-        </div>
-      )}
+        }
+      />
 
-      {loading ? (
-        <div className="space-y-4">{[1, 2, 3].map((i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />)}</div>
-      ) : tasks.length === 0 ? (
-        <div className="rounded-lg border bg-white p-12 text-center dark:bg-gray-800">
-          <p className="text-gray-500">No gardening tasks configured. Click &quot;Add Task&quot; to get started.</p>
-        </div>
+      {tasks.length === 0 ? (
+        <EmptyState
+          icon={<Trees className="h-8 w-8 text-muted-foreground" />}
+          message="No gardening tasks configured"
+          description="Schedule routine gardening activities by zone."
+          action={createTaskAction ?? undefined}
+        />
       ) : (
         Object.entries(grouped).map(([zone, zoneTasks]) => (
           <div key={zone} className="rounded-lg border bg-white dark:bg-gray-800">
@@ -122,7 +156,14 @@ export default function GardeningPage() {
                       {task.nextDueDate ? ` · Next: ${formatIST(task.nextDueDate)}` : ''}
                     </p>
                   </div>
-                  <button onClick={() => deleteTask(task.id)} className="text-sm text-red-500 hover:text-red-700">Remove</button>
+                  <ConfirmDialog
+                    trigger={<button className="text-sm text-red-500 hover:text-red-700">Remove</button>}
+                    title="Remove gardening task"
+                    description="This will permanently remove this gardening task. This action cannot be undone."
+                    onConfirm={() => deleteTask(task.id)}
+                    confirmText="Remove"
+                    destructive
+                  />
                 </div>
               ))}
             </div>

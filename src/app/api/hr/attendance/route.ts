@@ -1,6 +1,16 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+
+const markAttendanceSchema = z.object({
+  employeeId: z.string().min(1, 'Employee ID is required'),
+  date: z.string().min(1, 'Date is required'),
+  checkIn: z.string().optional().nullable(),
+  checkOut: z.string().optional().nullable(),
+  status: z.enum(['PRESENT', 'ABSENT', 'HALF_DAY', 'LEAVE', 'HOLIDAY', 'WEEKEND']).optional(),
+  overtimeHours: z.number().nonnegative().optional(),
+});
 
 export async function GET(request: NextRequest) {
   try {
@@ -32,25 +42,27 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.employeeId || !body.date) {
-      return apiError('employeeId and date are required');
+    const parsed = markAttendanceSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError('Validation failed', 400, parsed.error.flatten().fieldErrors);
     }
+    const data = parsed.data;
 
     const attendance = await prisma.employeeAttendance.upsert({
-      where: { employeeId_date: { employeeId: body.employeeId, date: new Date(body.date) } },
+      where: { employeeId_date: { employeeId: data.employeeId, date: new Date(data.date) } },
       update: {
-        checkIn: body.checkIn ? new Date(body.checkIn) : undefined,
-        checkOut: body.checkOut ? new Date(body.checkOut) : undefined,
-        status: body.status,
-        overtimeHours: body.overtimeHours,
+        checkIn: data.checkIn ? new Date(data.checkIn) : undefined,
+        checkOut: data.checkOut ? new Date(data.checkOut) : undefined,
+        status: data.status,
+        overtimeHours: data.overtimeHours,
       },
       create: {
-        employeeId: body.employeeId,
-        date: new Date(body.date),
-        checkIn: body.checkIn ? new Date(body.checkIn) : null,
-        checkOut: body.checkOut ? new Date(body.checkOut) : null,
-        status: body.status || 'PRESENT',
-        overtimeHours: body.overtimeHours || 0,
+        employeeId: data.employeeId,
+        date: new Date(data.date),
+        checkIn: data.checkIn ? new Date(data.checkIn) : null,
+        checkOut: data.checkOut ? new Date(data.checkOut) : null,
+        status: data.status || 'PRESENT',
+        overtimeHours: data.overtimeHours || 0,
       },
     });
 

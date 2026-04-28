@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import dynamic from 'next/dynamic';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
@@ -37,9 +39,6 @@ interface ConstructionPhotoRow {
 
 export default function PhotoTimelinePage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [photos, setPhotos] = useState<ConstructionPhotoRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year, setYear] = useState(new Date().getFullYear());
   const [compareMode, setCompareMode] = useState(false);
@@ -54,30 +53,11 @@ export default function PhotoTimelinePage() {
     description: '',
   });
 
-  const fetchPhotos = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        projectId,
-        month: String(month),
-        year: String(year),
-      });
-      const res = await fetch(`/api/construction/photos?${params}`);
-      if (!res.ok) throw new Error('Failed to fetch photos');
-      const json = await res.json();
-      setPhotos(json.data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, month, year]);
-
-  useEffect(() => {
-    fetchPhotos();
-  }, [fetchPhotos]);
+  const photosUrl = projectId
+    ? `/api/construction/photos?projectId=${projectId}&month=${month}&year=${year}`
+    : null;
+  const { data: photosResponse, isLoading: loading, error, mutate } = useSWRFetch<{ data: ConstructionPhotoRow[] }>(photosUrl);
+  const photos = photosResponse?.data || [];
 
   const goToPrevMonth = () => {
     if (month === 1) {
@@ -116,9 +96,10 @@ export default function PhotoTimelinePage() {
       if (!res.ok) throw new Error('Failed to upload');
       setForm({ towerName: '', floor: '', direction: '', photoUrl: '', description: '' });
       setShowUpload(false);
-      fetchPhotos();
+      toast.success('Photo uploaded');
+      mutate();
     } catch {
-      setError('Failed to upload photo');
+      toast.error('Failed to upload photo');
     } finally {
       setSubmitting(false);
     }
@@ -157,9 +138,9 @@ export default function PhotoTimelinePage() {
         <EmptyState
           icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
           message="Failed to load photos"
-          description={error}
+          description={error?.message || 'Failed to load photos'}
           action={
-            <Button variant="outline" onClick={fetchPhotos}>
+            <Button variant="outline" onClick={() => mutate()}>
               <RefreshCw className="mr-2 h-4 w-4" />
               Retry
             </Button>

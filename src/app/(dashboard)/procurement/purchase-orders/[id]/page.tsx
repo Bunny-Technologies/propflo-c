@@ -18,6 +18,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import Link from 'next/link';
+import { toast } from 'sonner';
+import { ApprovalTimeline } from '@/components/shared/approval-timeline';
 
 interface POItem {
   id: string;
@@ -104,11 +106,13 @@ export default function PurchaseOrderDetailPage() {
         }),
       });
       if (!res.ok) throw new Error('Failed to update advance');
+      toast.success('Advance payment recorded');
       setShowAdvanceForm(false);
       setAdvanceRupees('');
       setAdvancePct('');
       await load();
     } catch (err) {
+      toast.error('Failed to record advance payment');
       setError(err instanceof Error ? err.message : 'Failed to save');
     } finally {
       setSavingAdvance(false);
@@ -185,6 +189,31 @@ export default function PurchaseOrderDetailPage() {
           </p>
         </div>
       </div>
+
+      {/* Approval Workflow */}
+      <ApprovalTimeline
+        steps={[
+          { order: 1, label: 'Submitted', roleName: 'CREATOR', required: true,
+            status: po.status === 'DRAFT' ? 'pending' : 'completed',
+            approvedBy: po.createdBy.name || undefined, approvedAt: po.createdAt },
+          { order: 2, label: 'Site Approved', roleName: 'SITE_ENGINEER', required: true,
+            status: ['DRAFT', 'PENDING_APPROVAL'].includes(po.status) ? 'pending' :
+              po.status === 'PENDING_APPROVAL' ? 'current' : 'completed' },
+          { order: 3, label: 'PM Approved', roleName: 'PROJECT_MANAGER', required: true,
+            status: ['APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED'].includes(po.status) ? 'completed' :
+              po.status === 'REJECTED' ? 'pending' : ['DRAFT', 'PENDING_APPROVAL'].includes(po.status) ? 'pending' : 'current',
+            approvedBy: po.approvedBy?.name || undefined },
+          { order: 4, label: 'Finance Cleared', roleName: 'FINANCE_MANAGER', required: true,
+            status: po.status === 'APPROVED' || po.status === 'PARTIALLY_RECEIVED' || po.status === 'RECEIVED' ? 'completed' : 'pending' },
+        ]}
+        percentComplete={
+          po.status === 'DRAFT' ? 0 :
+          po.status === 'PENDING_APPROVAL' ? 25 :
+          po.status === 'REJECTED' ? 25 :
+          po.status === 'APPROVED' ? 100 :
+          po.status === 'PARTIALLY_RECEIVED' ? 100 : 50
+        }
+      />
 
       {/* Advance Payment Section */}
       <div className="rounded-lg border p-5 space-y-3">

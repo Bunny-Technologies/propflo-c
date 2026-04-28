@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -70,15 +72,7 @@ function formatRelativeTime(dateStr: string): string {
 
 export default function BroadcastChatPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
-  const [residentCount, setResidentCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<BroadcastDetail | null>(null);
-  const [detailResidentCount, setDetailResidentCount] = useState(0);
-  const [detailLoading, setDetailLoading] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
   const [formTitle, setFormTitle] = useState('');
@@ -89,47 +83,15 @@ export default function BroadcastChatPage() {
   const [replyBody, setReplyBody] = useState('');
   const [replySubmitting, setReplySubmitting] = useState(false);
 
-  const fetchBroadcasts = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/community/broadcasts?projectId=${projectId}`
-      );
-      if (!res.ok) throw new Error('Failed to fetch broadcasts');
-      const json = await res.json();
-      setBroadcasts(json.broadcasts);
-      setResidentCount(json.residentCount);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
+  const broadcastsUrl = projectId ? `/api/community/broadcasts?projectId=${projectId}` : null;
+  const { data: broadcastsResponse, isLoading: loading, error, mutate: mutateBroadcasts } = useSWRFetch<{ broadcasts: BroadcastItem[]; residentCount: number }>(broadcastsUrl);
+  const broadcasts = broadcastsResponse?.broadcasts || [];
+  const residentCount = broadcastsResponse?.residentCount || 0;
 
-  const fetchDetail = useCallback(async (id: string) => {
-    setDetailLoading(true);
-    try {
-      const res = await fetch(`/api/community/broadcasts/${id}`);
-      if (!res.ok) throw new Error('Failed to fetch broadcast');
-      const json = await res.json();
-      setDetail(json.broadcast);
-      setDetailResidentCount(json.residentCount);
-    } catch {
-      setDetail(null);
-    } finally {
-      setDetailLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchBroadcasts();
-  }, [fetchBroadcasts]);
-
-  useEffect(() => {
-    if (selectedId) fetchDetail(selectedId);
-  }, [selectedId, fetchDetail]);
+  const detailUrl = selectedId ? `/api/community/broadcasts/${selectedId}` : null;
+  const { data: detailResponse, isLoading: detailLoading, mutate: mutateDetail } = useSWRFetch<{ broadcast: BroadcastDetail; residentCount: number }>(detailUrl);
+  const detail = detailResponse?.broadcast || null;
+  const detailResidentCount = detailResponse?.residentCount || 0;
 
   const handleCreateBroadcast = async () => {
     if (!projectId || !formTitle.trim() || !formBody.trim()) return;
@@ -151,9 +113,10 @@ export default function BroadcastChatPage() {
       setFormBody('');
       setFormPinned(false);
       setShowForm(false);
-      await fetchBroadcasts();
+      toast.success('Broadcast posted');
+      await mutateBroadcasts();
     } catch {
-      // handled by UI
+      toast.error('Failed to post broadcast');
     } finally {
       setSubmitting(false);
     }
@@ -173,9 +136,10 @@ export default function BroadcastChatPage() {
       });
       if (!res.ok) throw new Error('Failed to send reply');
       setReplyBody('');
-      await fetchDetail(selectedId);
+      toast.success('Reply sent');
+      await mutateDetail();
     } catch {
-      // handled by UI
+      toast.error('Failed to send reply');
     } finally {
       setReplySubmitting(false);
     }
@@ -205,9 +169,9 @@ export default function BroadcastChatPage() {
         <EmptyState
           icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
           message="Failed to load broadcasts"
-          description={error}
+          description={error?.message || 'Failed to load broadcasts'}
           action={
-            <Button variant="outline" onClick={fetchBroadcasts}>
+            <Button variant="outline" onClick={() => mutateBroadcasts()}>
               <RefreshCw className="mr-2 h-4 w-4" />
               Retry
             </Button>
@@ -226,7 +190,6 @@ export default function BroadcastChatPage() {
             size="sm"
             onClick={() => {
               setSelectedId(null);
-              setDetail(null);
             }}
           >
             <ArrowLeft className="mr-1 h-4 w-4" />

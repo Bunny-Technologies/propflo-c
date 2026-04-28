@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { formatCompactINR } from '@/utils/format-currency';
@@ -13,7 +14,7 @@ interface ActionCardsProps {
   slaBreachedTickets: number;
 }
 
-export function ActionCards({
+export const ActionCards = memo(function ActionCards({
   leadsNeedFollowUp,
   overduePaymentAmount,
   conversionRate,
@@ -121,4 +122,4 @@ export function ActionCards({
       ))}
     </div>
   );
-}
+});

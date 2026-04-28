@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -13,8 +14,32 @@ import {
   ChevronDown,
   ChevronUp,
   ArrowUpDown,
-  X,
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { CreateDialog } from '@/components/shared/create-dialog';
+
+const RFQ_UNIT_OPTIONS = [
+  { value: 'units', label: 'Units' },
+  { value: 'kg', label: 'Kg' },
+  { value: 'tonnes', label: 'Tonnes' },
+  { value: 'bags', label: 'Bags' },
+  { value: 'cft', label: 'CFT' },
+  { value: 'sqft', label: 'SqFt' },
+  { value: 'rmt', label: 'RMT' },
+  { value: 'litre', label: 'Litre' },
+  { value: 'nos', label: 'Nos' },
+];
+
+const rfqExportColumns = [
+  { header: 'Material', accessor: 'materialName' },
+  { header: 'Quantity', accessor: 'quantity', format: 'number' },
+  { header: 'Unit', accessor: 'unit' },
+  { header: 'Status', accessor: 'status' },
+  { header: 'Due Date', accessor: (r) => r.dueDate ?? '', format: 'date' },
+  { header: 'Responses', accessor: (r) => r._count.responses },
+] satisfies ExportColumn<RFQ>[];
 
 interface RFQResponseItem {
   id: string;
@@ -40,40 +65,41 @@ interface RFQ {
 type SortKey = 'rate' | 'delivery';
 
 export default function RFQPage() {
-  const [rfqs, setRfqs] = useState<RFQ[]>([]);
-  const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [responses, setResponses] = useState<Record<string, RFQResponseItem[]>>({});
   const [sortBy, setSortBy] = useState<SortKey>('rate');
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
   const projectId = useProjectStore((s) => s.currentProjectId);
 
-  const [form, setForm] = useState({
-    materialName: '',
-    quantity: '',
-    unit: 'units',
-    dueDate: '',
-  });
+  const params = new URLSearchParams();
+  if (projectId) params.set('projectId', projectId);
+  const url = `/api/procurement/rfq?${params.toString()}`;
+  const { data: response, isLoading: loading, mutate } = useSWRFetch<RFQ[]>(url);
+  const rfqs = response ?? [];
 
-  const fetchRFQs = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (projectId) params.set('projectId', projectId);
-      const res = await fetch(`/api/procurement/rfq?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setRfqs(Array.isArray(data) ? data : []);
-      }
-    } catch {
-      // network error
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => { fetchRFQs(); }, [fetchRFQs]);
+  const createRFQAction = projectId ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />New RFQ</Button>}
+      title="New Request for Quotation"
+      description="Invite vendors to quote for a material requirement"
+      submitLabel="Create RFQ"
+      successMessage="RFQ created successfully"
+      endpoint="/api/procurement/rfq"
+      onSuccess={() => mutate()}
+      fields={[
+        { name: 'materialName', label: 'Material Name', type: 'text', required: true, placeholder: 'e.g. TMT Steel Bars', span: 2 },
+        { name: 'quantity', label: 'Quantity', type: 'number', required: true, step: 'any', placeholder: '100' },
+        { name: 'unit', label: 'Unit', type: 'select', required: true, options: RFQ_UNIT_OPTIONS, defaultValue: 'units' },
+        { name: 'dueDate', label: 'Due Date', type: 'date', span: 2 },
+      ]}
+      buildPayload={(form) => ({
+        projectId,
+        materialName: form.materialName,
+        quantity: parseFloat(form.quantity),
+        unit: form.unit || 'units',
+        dueDate: form.dueDate || null,
+      })}
+    />
+  ) : null;
 
   async function toggleExpand(rfqId: string) {
     if (expandedId === rfqId) {
@@ -102,33 +128,6 @@ export default function RFQPage() {
     });
   }
 
-  async function handleCreate() {
-    if (!projectId || !form.materialName || !form.quantity) return;
-    setSaving(true);
-    try {
-      const res = await fetch('/api/procurement/rfq', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectId,
-          materialName: form.materialName,
-          quantity: parseFloat(form.quantity),
-          unit: form.unit,
-          dueDate: form.dueDate || undefined,
-        }),
-      });
-      if (res.ok) {
-        setForm({ materialName: '', quantity: '', unit: 'units', dueDate: '' });
-        setShowForm(false);
-        await fetchRFQs();
-      }
-    } catch {
-      // ignore
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function handleSelectVendor(rfq: RFQ, response: RFQResponseItem) {
     if (!projectId) return;
     try {
@@ -151,10 +150,13 @@ export default function RFQPage() {
         }),
       });
       if (res.ok) {
-        await fetchRFQs();
+        toast.success('Purchase order created from RFQ');
+        await mutate();
+      } else {
+        toast.error('Failed to create purchase order');
       }
     } catch {
-      // network error
+      toast.error('Failed to create purchase order');
     }
   }
 
@@ -164,71 +166,12 @@ export default function RFQPage() {
         title="Request for Quotation"
         description="Create and manage RFQs for vendor comparison"
         action={
-          <Button onClick={() => setShowForm(!showForm)}>
-            {showForm ? <X className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
-            {showForm ? 'Cancel' : 'New RFQ'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={rfqs} columns={rfqExportColumns} filename="rfq" />
+            {createRFQAction}
+          </div>
         }
       />
-
-      {showForm && (
-        <div className="rounded-lg border bg-card p-4 space-y-4">
-          <h3 className="font-medium">Create RFQ</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Material Name</label>
-              <input
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.materialName}
-                onChange={(e) => setForm((f) => ({ ...f, materialName: e.target.value }))}
-                placeholder="e.g. TMT Steel Bars"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Quantity</label>
-              <input
-                type="number"
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.quantity}
-                onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
-                placeholder="100"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Unit</label>
-              <select
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.unit}
-                onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))}
-              >
-                <option value="units">Units</option>
-                <option value="kg">Kg</option>
-                <option value="tonnes">Tonnes</option>
-                <option value="bags">Bags</option>
-                <option value="cft">CFT</option>
-                <option value="sqft">SqFt</option>
-                <option value="rmt">RMT</option>
-                <option value="litre">Litre</option>
-                <option value="nos">Nos</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Due Date</label>
-              <input
-                type="date"
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.dueDate}
-                onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end">
-            <Button onClick={handleCreate} disabled={saving || !form.materialName || !form.quantity}>
-              {saving ? 'Creating...' : 'Create RFQ'}
-            </Button>
-          </div>
-        </div>
-      )}
 
       {loading ? (
         <div className="space-y-3">
@@ -241,6 +184,7 @@ export default function RFQPage() {
           icon={<FileText className="h-8 w-8 text-muted-foreground" />}
           message="No RFQs created"
           description="Create a request for quotation to compare vendor pricing."
+          action={createRFQAction ?? undefined}
         />
       ) : (
         <div className="rounded-lg border overflow-hidden">

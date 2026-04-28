@@ -1,15 +1,18 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { EmptyState } from '@/components/shared/empty-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatINR } from '@/utils/format-currency';
 import {
   Search, Building2, ChevronLeft, ChevronRight,
   ChevronsLeft, ChevronsRight, X, ShieldAlert,
+  AlertTriangle, RefreshCw,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -47,6 +50,7 @@ export default function AdminOrganizationsPage() {
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const userRole = useAuthStore((s) => s.user?.role ?? null);
 
   const [editingOrg, setEditingOrg] = useState<OrgRow | null>(null);
@@ -64,14 +68,17 @@ export default function AdminOrganizationsPage() {
 
   const fetchOrgs = useCallback(async (page: number, searchTerm: string) => {
     setLoading(true);
+    setError(null);
     try {
       const params = new URLSearchParams({ page: String(page) });
       if (searchTerm) params.set('search', searchTerm);
       const res = await fetch(`/api/admin/organizations?${params}`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('Failed to fetch organizations');
       const json = await res.json();
       setOrgs(json.organizations);
       setPagination(json.pagination);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load organizations');
     } finally {
       setLoading(false);
     }
@@ -135,9 +142,11 @@ export default function AdminOrganizationsPage() {
         return;
       }
 
+      toast.success('Organization updated');
       setEditingOrg(null);
       fetchOrgs(pagination.page, search);
     } catch {
+      toast.error('Failed to update organization');
       setEditError('Network error');
     } finally {
       setEditSaving(false);
@@ -159,6 +168,20 @@ export default function AdminOrganizationsPage() {
   }
 
   if (loading && orgs.length === 0) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Organizations" description="Manage all platform organizations" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load organizations"
+          description={error}
+          action={<Button variant="outline" onClick={() => fetchOrgs(1, '')}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">

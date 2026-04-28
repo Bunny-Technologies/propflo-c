@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { formatCompactINR } from '@/utils/format-currency';
 
 interface FinanceSummaryProps {
@@ -10,7 +11,7 @@ interface FinanceSummaryProps {
   collectionTarget?: number;
 }
 
-export function FinancialSummary({
+export const FinancialSummary = memo(function FinancialSummary({
   totalSalesValue,
   totalCollected,
   overdueAmount,
@@ -80,4 +81,4 @@ export function FinancialSummary({
       )}
     </div>
   );
-}
+});

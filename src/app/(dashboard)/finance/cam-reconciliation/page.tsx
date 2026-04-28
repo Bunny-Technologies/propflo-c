@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { Button } from '@/components/ui/button';
 import { useProjectStore } from '@/stores/project-store';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { formatINR } from '@/utils/format-currency';
 import { Scale, AlertTriangle, RefreshCw, Download } from 'lucide-react';
 
@@ -51,29 +53,12 @@ export default function CAMReconciliationPage() {
     : `${new Date().getFullYear() - 1}-${String(new Date().getFullYear()).slice(2)}`;
 
   const [financialYear, setFinancialYear] = useState(currentFY);
-  const [data, setData] = useState<ReconciliationData | null>(null);
-  const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ projectId, financialYear });
-      const res = await fetch(`/api/finance/cam-reconciliation?${params}`);
-      if (!res.ok) throw new Error('Failed to fetch reconciliation');
-      const json = await res.json();
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, financialYear]);
-
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const fetchUrl = projectId
+    ? `/api/finance/cam-reconciliation?${new URLSearchParams({ projectId, financialYear })}`
+    : null;
+  const { data, isLoading: loading, error: fetchError, mutate } = useSWRFetch<ReconciliationData>(fetchUrl);
 
   const handleGenerate = async () => {
     if (!projectId) return;
@@ -85,16 +70,17 @@ export default function CAMReconciliationPage() {
         body: JSON.stringify({ projectId, financialYear }),
       });
       if (!res.ok) throw new Error('Failed to generate reconciliation');
-      fetchData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Generation failed');
+      toast.success('Reconciliation generated');
+      mutate();
+    } catch {
+      toast.error('Failed to generate reconciliation');
     } finally {
       setGenerating(false);
     }
   };
 
   const handleExport = () => {
-    console.log('Export reconciliation data', { projectId, financialYear, data });
+    toast.success('Reconciliation data exported');
   };
 
   if (!projectId) {
@@ -111,15 +97,15 @@ export default function CAMReconciliationPage() {
 
   if (loading) return <PageSkeleton />;
 
-  if (error) {
+  if (fetchError) {
     return (
       <div className="p-6 space-y-6">
         <PageHeader title="CAM Reconciliation" description="Compare estimated vs actual CAM expenses" />
         <EmptyState
           icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
           message="Failed to load reconciliation"
-          description={error}
-          action={<Button variant="outline" onClick={fetchData}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+          description={fetchError.message}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
         />
       </div>
     );

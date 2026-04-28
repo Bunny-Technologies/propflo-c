@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { ColumnDef } from '@tanstack/react-table';
 import { PageHeader } from '@/components/shared/page-header';
@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { DataTable } from '@/components/shared/data-table';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { useProjectStore } from '@/stores/project-store';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { formatINR } from '@/utils/format-currency';
 import { TrendingUp, AlertTriangle } from 'lucide-react';
 
@@ -47,33 +48,18 @@ function toRupees(paiseStr: string): number {
   return Number(paiseStr) / 100;
 }
 
+interface CashFlowResponse {
+  data: CashFlowRow[];
+  warnings: string[];
+}
+
 export default function CashFlowPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [data, setData] = useState<CashFlowRow[]>([]);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/finance/cashflow?projectId=${projectId}`);
-      if (!res.ok) throw new Error('Failed to load cash flow data');
-      const json = await res.json();
-      setData(json.data ?? []);
-      setWarnings(json.warnings ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const url = projectId ? `/api/finance/cashflow?projectId=${projectId}` : null;
+  const { data: response, isLoading: loading, error: fetchError } = useSWRFetch<CashFlowResponse>(url);
+  const data = response?.data ?? [];
+  const warnings = response?.warnings ?? [];
 
   const chartData = useMemo(
     () =>
@@ -170,13 +156,13 @@ export default function CashFlowPage() {
 
   if (loading) return <PageSkeleton />;
 
-  if (error) {
+  if (fetchError) {
     return (
       <div className="p-6 space-y-6">
         <PageHeader title="Cash Flow Forecast" description="Projected cash flow analysis for the next 6 months" />
         <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30 p-4 flex items-center gap-3">
           <AlertTriangle className="h-5 w-5 text-red-600" />
-          <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
+          <p className="text-sm text-red-700 dark:text-red-400">{fetchError.message}</p>
         </div>
       </div>
     );

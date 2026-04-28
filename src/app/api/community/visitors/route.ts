@@ -1,14 +1,34 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
 import { toDataURL } from 'qrcode';
 import type { VisitorPurpose, VisitorStatus } from '@prisma/client';
+
+const createVisitorSchema = z.object({
+  projectId: z.string().min(1, 'Project ID is required'),
+  visitorName: z.string().min(1, 'Visitor name is required'),
+  purpose: z.enum(['GUEST', 'DELIVERY', 'SERVICE', 'CAB', 'FOOD_DELIVERY', 'COURIER', 'AGENT', 'OTHER']),
+  visitorPhone: z.string().optional().nullable(),
+  visitorCompany: z.string().optional().nullable(),
+  vehicleNumber: z.string().optional().nullable(),
+  deliveryProvider: z.string().optional().nullable(),
+  cabProvider: z.string().optional().nullable(),
+  preApproved: z.boolean().optional(),
+  expectedAt: z.string().optional().nullable(),
+  residentId: z.string().optional().nullable(),
+  status: z.enum(['EXPECTED', 'APPROVED', 'CHECKED_IN', 'CHECKED_OUT', 'REJECTED', 'EXPIRED']).optional(),
+  remarks: z.string().optional().nullable(),
+  guardId: z.string().optional().nullable(),
+  gateNumber: z.string().optional().nullable(),
+});
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get('projectId');
     const status = searchParams.get('status');
+    const purpose = searchParams.get('purpose');
     const search = searchParams.get('search') || '';
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '20');
@@ -16,6 +36,7 @@ export async function GET(request: NextRequest) {
     const where: Record<string, unknown> = {};
     if (projectId) where.projectId = projectId;
     if (status) where.status = status;
+    if (purpose) where.purpose = purpose;
     if (search) where.OR = [
       { visitorName: { contains: search, mode: 'insensitive' } },
       { visitorPhone: { contains: search } },
@@ -39,32 +60,34 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.visitorName || !body.purpose || !body.projectId) {
-      return apiError('visitorName, purpose and projectId are required');
+    const parsed = createVisitorSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError('Validation failed', 400, parsed.error.flatten().fieldErrors);
     }
+    const data = parsed.data;
 
-    const isCab = body.purpose === 'CAB';
-    const isDelivery = body.purpose === 'DELIVERY';
+    const isCab = data.purpose === 'CAB';
+    const isDelivery = data.purpose === 'DELIVERY';
 
     const visitor = await prisma.visitorEntry.create({
       data: {
-        projectId: body.projectId as string,
-        visitorName: body.visitorName as string,
-        visitorPhone: (body.visitorPhone as string) || null,
-        visitorCompany: (body.visitorCompany as string) || null,
-        purpose: body.purpose as VisitorPurpose,
-        vehicleNumber: (body.vehicleNumber as string) || null,
-        deliveryProvider: isDelivery ? ((body.deliveryProvider as string) || null) : null,
-        cabProvider: isCab ? ((body.cabProvider as string) || null) : null,
-        preApproved: (body.preApproved as boolean) ?? false,
-        expectedAt: body.expectedAt ? new Date(body.expectedAt as string) : null,
-        residentId: (body.residentId as string) || null,
-        status: (isCab ? 'APPROVED' : ((body.status as string) || 'EXPECTED')) as VisitorStatus,
+        projectId: data.projectId,
+        visitorName: data.visitorName,
+        visitorPhone: data.visitorPhone || null,
+        visitorCompany: data.visitorCompany || null,
+        purpose: data.purpose as VisitorPurpose,
+        vehicleNumber: data.vehicleNumber || null,
+        deliveryProvider: isDelivery ? (data.deliveryProvider || null) : null,
+        cabProvider: isCab ? (data.cabProvider || null) : null,
+        preApproved: data.preApproved ?? false,
+        expectedAt: data.expectedAt ? new Date(data.expectedAt) : null,
+        residentId: data.residentId || null,
+        status: (isCab ? 'APPROVED' : (data.status || 'EXPECTED')) as VisitorStatus,
         remarks: isCab
-          ? ((body.remarks as string) || 'CAB - Auto-approved. 30-minute entry window.')
-          : ((body.remarks as string) || null),
-        guardId: (body.guardId as string) || null,
-        gateNumber: (body.gateNumber as string) || null,
+          ? (data.remarks || 'CAB - Auto-approved. 30-minute entry window.')
+          : (data.remarks || null),
+        guardId: data.guardId || null,
+        gateNumber: data.gateNumber || null,
       },
     });
 

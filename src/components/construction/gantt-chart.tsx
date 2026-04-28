@@ -1,11 +1,15 @@
 'use client';
 
-import { useMemo, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useMemo, useState, useCallback, useEffect } from 'react';
+import Link from 'next/link';
+import { toast } from 'sonner';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
   Cell, ResponsiveContainer, useXAxisScale, useYAxisScale,
 } from 'recharts';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { X } from 'lucide-react';
 
 interface TaskData {
   id: string;
@@ -60,6 +64,39 @@ function addDays(date: Date, days: number): Date {
 function fmtDate(date: Date): string {
   return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 }
+
+/** Local calendar day → yyyy-mm-dd for `<input type="date" />` */
+function toDateInputValue(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function dateInputToIsoStart(s: string): string | null {
+  if (!s.trim()) return null;
+  const [y, m, d] = s.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d).toISOString();
+}
+
+function dateInputToIsoEnd(s: string): string | null {
+  if (!s.trim()) return null;
+  const [y, m, d] = s.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+}
+
+const TASK_STATUS_OPTIONS = [
+  { value: 'NOT_STARTED', label: 'Not started' },
+  { value: 'IN_PROGRESS', label: 'In progress' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'DELAYED', label: 'Delayed' },
+  { value: 'ON_HOLD', label: 'On hold' },
+];
 
 function topoSort(tasks: TaskData[]): TaskData[] {
   const map = new Map(tasks.map(t => [t.id, t]));
@@ -129,11 +166,26 @@ function DependencyArrows({ chartData }: { chartData: GanttBarData[] }) {
 
 interface GanttChartProps {
   tasks: TaskData[];
+  /** Called after a successful PATCH from the schedule editor */
+  onTasksUpdated?: () => void;
 }
 
-export function GanttChart({ tasks }: GanttChartProps) {
+export function GanttChart({ tasks, onTasksUpdated }: GanttChartProps) {
   const [zoom, setZoom] = useState<ZoomLevel>('week');
-  const router = useRouter();
+  const [editing, setEditing] = useState<TaskData | null>(null);
+  const [scheduleForm, setScheduleForm] = useState({ start: '', end: '', status: 'NOT_STARTED' });
+  const [savingSchedule, setSavingSchedule] = useState(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    setScheduleForm({
+      start: toDateInputValue(editing.plannedStart),
+      end: toDateInputValue(editing.plannedEnd),
+      status: editing.status,
+    });
+  }, [editing]);
+
+  const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
   const { chartData, referenceDate, totalDays } = useMemo(() => {
     const withDates = tasks.filter(t => t.plannedStart && t.plannedEnd);
@@ -191,8 +243,66 @@ export function GanttChart({ tasks }: GanttChartProps) {
 
   const chartHeight = Math.max(chartData.length * 44 + 80, 300);
 
+  const saveSchedule = async () => {
+    if (!editing) return;
+    if (!scheduleForm.start.trim() || !scheduleForm.end.trim()) {
+      toast.error('Planned start and end dates are required for the Gantt chart.');
+      return;
+    }
+    const startIso = dateInputToIsoStart(scheduleForm.start);
+    const endIso = dateInputToIsoEnd(scheduleForm.end);
+    if (!startIso || !endIso) {
+      toast.error('Invalid dates');
+      return;
+    }
+    if (new Date(endIso) < new Date(startIso)) {
+      toast.error('End date must be on or after start date');
+      return;
+    }
+    setSavingSchedule(true);
+    try {
+      const res = await fetch(`/api/construction/tasks/${editing.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plannedStart: startIso,
+          plannedEnd: endIso,
+          status: scheduleForm.status,
+        }),
+      });
+      if (!res.ok) {
+        let msg = `Update failed (${res.status})`;
+        try {
+          const j = await res.json();
+          msg = j?.error || j?.message || msg;
+        } catch {
+          /* ignore */
+        }
+        toast.error(msg);
+        return;
+      }
+      toast.success('Schedule updated');
+      setEditing(null);
+      onTasksUpdated?.();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Network error');
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
+      <p className="text-sm text-muted-foreground rounded-md border border-dashed bg-muted/30 px-3 py-2">
+        Bars are not draggable — this view is built from{' '}
+        <strong className="text-foreground">planned start/end</strong> on each task. Click a bar to
+        reschedule or change status, or edit tasks on the{' '}
+        <Link href="/construction/tasks" className="font-medium text-primary underline underline-offset-2">
+          Construction tasks
+        </Link>{' '}
+        table.
+      </p>
+
       <div className="flex flex-wrap gap-3 items-center justify-between">
         <div className="flex gap-2 items-center">
           <span className="text-sm font-medium text-muted-foreground">Zoom:</span>
@@ -231,9 +341,9 @@ export function GanttChart({ tasks }: GanttChartProps) {
               barCategoryGap="20%"
               onClick={(state) => {
                 const idx = state?.activeTooltipIndex;
-                if (typeof idx === 'number' && chartData[idx]) {
-                  router.push(`/construction/tasks?taskId=${chartData[idx].id}`);
-                }
+                if (typeof idx !== 'number' || !chartData[idx]) return;
+                const raw = taskById.get(chartData[idx].id);
+                if (raw) setEditing(raw);
               }}
             >
               <CartesianGrid strokeDasharray="3 3" horizontal={false} opacity={0.3} />
@@ -298,6 +408,79 @@ export function GanttChart({ tasks }: GanttChartProps) {
           </ResponsiveContainer>
         </div>
       </div>
+
+      {editing && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setEditing(null)}
+          role="presentation"
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-background shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b px-4 py-3">
+              <div>
+                <h3 className="text-base font-semibold">Adjust schedule</h3>
+                <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{editing.title}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                className="text-muted-foreground hover:text-foreground"
+                onClick={() => setEditing(null)}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-3 px-4 py-4">
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Planned start</label>
+                <Input
+                  type="date"
+                  value={scheduleForm.start}
+                  onChange={(e) => setScheduleForm((s) => ({ ...s, start: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Planned end</label>
+                <Input
+                  type="date"
+                  value={scheduleForm.end}
+                  onChange={(e) => setScheduleForm((s) => ({ ...s, end: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Status</label>
+                <select
+                  value={scheduleForm.status}
+                  onChange={(e) => setScheduleForm((s) => ({ ...s, status: e.target.value }))}
+                  className="flex h-11 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                >
+                  {TASK_STATUS_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-between gap-2 border-t px-4 py-3">
+              <Button variant="outline" type="button" asChild>
+                <Link href="/construction/tasks">Open tasks table</Link>
+              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" type="button" onClick={() => setEditing(null)} disabled={savingSchedule}>
+                  Cancel
+                </Button>
+                <Button type="button" onClick={() => void saveSchedule()} disabled={savingSchedule}>
+                  {savingSchedule ? 'Saving…' : 'Save'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

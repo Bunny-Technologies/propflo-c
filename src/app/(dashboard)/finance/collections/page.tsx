@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
+import { TableFilters, useTableFilters, type FilterConfig } from '@/components/shared/table-filters';
 import { Button } from '@/components/ui/button';
 import {
   Plus,
@@ -19,9 +21,100 @@ import {
 } from 'lucide-react';
 import { useProjectStore } from '@/stores/project-store';
 import { formatINR } from '@/utils/format-currency';
+import { formatIST } from '@/utils/format-date';
+import { DataTable } from '@/components/shared/data-table';
+import { StatusBadge } from '@/components/shared/status-badge';
+import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { ColumnDef } from '@tanstack/react-table';
 import Link from 'next/link';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { CreateDialog } from '@/components/shared/create-dialog';
+
+const PAYMENT_METHOD_OPTIONS = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'CHEQUE', label: 'Cheque' },
+  { value: 'DD', label: 'DD' },
+  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+  { value: 'UPI', label: 'UPI' },
+  { value: 'RAZORPAY', label: 'Razorpay' },
+];
+
+const PAYMENT_STATUS_OPTIONS = [
+  { value: 'SUCCESS', label: 'Success' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'FAILED', label: 'Failed' },
+  { value: 'REFUNDED', label: 'Refunded' },
+];
 
 type TallyExportType = 'maintenance-bills' | 'vendor-invoices' | 'payments';
+
+const COLLECTION_FILTERS: FilterConfig[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { label: 'Success', value: 'SUCCESS' },
+      { label: 'Pending', value: 'PENDING' },
+      { label: 'Failed', value: 'FAILED' },
+    ],
+  },
+  {
+    key: 'mode',
+    label: 'Mode',
+    options: [
+      { label: 'Cash', value: 'CASH' },
+      { label: 'Cheque', value: 'CHEQUE' },
+      { label: 'Bank Transfer', value: 'BANK_TRANSFER' },
+      { label: 'UPI', value: 'UPI' },
+      { label: 'Card', value: 'CARD' },
+    ],
+  },
+];
+
+interface PaymentRow {
+  id: string;
+  amount: string;
+  method: string;
+  status: string;
+  reference: string | null;
+  bankName: string | null;
+  paymentDate: string | null;
+  receiptNumber: string | null;
+  createdAt: string;
+  booking: { bookingNumber: string; customerName: string };
+  milestone: { name: string } | null;
+}
+
+const paymentColumns: ColumnDef<PaymentRow, unknown>[] = [
+  { accessorKey: 'booking', header: 'Booking #', cell: ({ row }) => (
+    <span className="font-mono text-xs">{row.original.booking.bookingNumber}</span>
+  )},
+  { accessorKey: 'customerName', header: 'Customer', cell: ({ row }) => row.original.booking.customerName },
+  { accessorKey: 'milestone', header: 'Milestone', cell: ({ row }) => row.original.milestone?.name ?? '—' },
+  { accessorKey: 'amount', header: 'Amount', cell: ({ row }) => (
+    <span className="text-right tabular-nums font-medium">{formatINR(Number(row.original.amount))}</span>
+  )},
+  { accessorKey: 'method', header: 'Method', cell: ({ row }) => (
+    <span className="text-xs">{row.original.method.replace(/_/g, ' ')}</span>
+  )},
+  { accessorKey: 'reference', header: 'Reference', cell: ({ row }) => (
+    <span className="font-mono text-xs text-muted-foreground">{row.original.reference ?? '—'}</span>
+  )},
+  { accessorKey: 'status', header: 'Status', cell: ({ row }) => <StatusBadge status={row.original.status} /> },
+  { accessorKey: 'paymentDate', header: 'Date', cell: ({ row }) => row.original.paymentDate ? formatIST(row.original.paymentDate) : '—' },
+];
+
+const paymentExportColumns = [
+  { header: 'Booking #', accessor: (r: PaymentRow) => r.booking.bookingNumber },
+  { header: 'Customer', accessor: (r: PaymentRow) => r.booking.customerName },
+  { header: 'Milestone', accessor: (r: PaymentRow) => r.milestone?.name ?? '' },
+  { header: 'Amount', accessor: (r: PaymentRow) => Number(r.amount), format: 'currency' },
+  { header: 'Method', accessor: 'method' },
+  { header: 'Reference', accessor: (r: PaymentRow) => r.reference ?? '' },
+  { header: 'Status', accessor: 'status' },
+  { header: 'Date', accessor: (r: PaymentRow) => r.paymentDate ?? '', format: 'date' },
+] satisfies ExportColumn<PaymentRow>[];
 
 interface LeakItem {
   type: 'SOLD_NO_BOOKING' | 'OVERDUE_MILESTONE' | 'STALE_BILL' | 'UNPAID_INVOICE';
@@ -61,28 +154,9 @@ function downloadTallyExport(
 }
 
 function RevenueLeakageSection({ projectId }: { projectId: string | null }) {
-  const [data, setData] = useState<LeakageData | null>(null);
-  const [loading, setLoading] = useState(false);
+  const leakUrl = projectId ? `/api/finance/revenue-leakage?projectId=${projectId}` : null;
+  const { data, isLoading: loading } = useSWRFetch<LeakageData>(leakUrl);
   const [expanded, setExpanded] = useState(true);
-
-  const fetchLeaks = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/finance/revenue-leakage?projectId=${projectId}`);
-      if (res.ok) {
-        setData(await res.json());
-      }
-    } catch {
-      /* silently degrade — section is advisory */
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    fetchLeaks();
-  }, [fetchLeaks]);
 
   if (loading) {
     return (
@@ -198,6 +272,47 @@ export default function CollectionsPage() {
   const [endDate, setEndDate] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
   const projectId = useProjectStore((s) => s.currentProjectId);
+  const { search, setSearch, filters, updateFilter, clearFilters, dateRange, setDateRange, buildQueryString } = useTableFilters();
+  const [page, setPage] = useState(1);
+
+  const collectionsQs = buildQueryString();
+  const collectionsUrl = projectId ? `/api/finance/collections?projectId=${projectId}&page=${page}&limit=20&${collectionsQs}` : null;
+  const { data: collectionsResponse, isLoading: paymentsLoading, mutate: mutateCollections } = useSWRFetch<{ data: PaymentRow[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(collectionsUrl);
+  const payments = collectionsResponse?.data ?? [];
+  const pagination = collectionsResponse?.pagination ?? null;
+
+  const recordPaymentAction = (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />Record Payment</Button>}
+      title="Record Payment"
+      description="Record a payment received against a booking"
+      submitLabel="Record payment"
+      successMessage="Payment recorded"
+      endpoint="/api/billing/payments"
+      onSuccess={() => mutateCollections()}
+      size="lg"
+      fields={[
+        { name: 'bookingId', label: 'Booking ID', type: 'text', required: true, placeholder: 'cuid…', helperText: 'TODO: replace with booking lookup', span: 2 },
+        { name: 'amount', label: 'Amount (₹)', type: 'currency', required: true, helperText: 'Amount received in rupees' },
+        { name: 'method', label: 'Method', type: 'select', required: true, options: PAYMENT_METHOD_OPTIONS },
+        { name: 'status', label: 'Status', type: 'select', defaultValue: 'SUCCESS', options: PAYMENT_STATUS_OPTIONS },
+        { name: 'paymentDate', label: 'Payment Date', type: 'date' },
+        { name: 'reference', label: 'Reference / UTR', type: 'text', placeholder: 'Cheque/UTR/transaction ID' },
+        { name: 'bankName', label: 'Bank Name', type: 'text' },
+        { name: 'remarks', label: 'Remarks', type: 'textarea', span: 2 },
+      ]}
+      buildPayload={(form) => ({
+        bookingId: form.bookingId.trim(),
+        amount: Math.round(parseFloat(form.amount || '0') * 100),
+        method: form.method,
+        status: form.status || 'SUCCESS',
+        paymentDate: form.paymentDate || null,
+        reference: form.reference || null,
+        bankName: form.bankName || null,
+        remarks: form.remarks || null,
+      })}
+    />
+  );
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -270,18 +385,43 @@ export default function CollectionsPage() {
                 </div>
               )}
             </div>
-            <Button><Plus className="mr-2 h-4 w-4" />Record Payment</Button>
+            {recordPaymentAction}
           </div>
         }
       />
 
       <RevenueLeakageSection projectId={projectId} />
 
-      <EmptyState
-        icon={<Wallet className="h-8 w-8 text-muted-foreground" />}
-        message="No collections recorded"
-        description="Record customer payments against bookings and invoices."
+      <TableFilters
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search collections..."
+        filters={COLLECTION_FILTERS}
+        activeFilters={filters}
+        onFilterChange={updateFilter}
+        onClearFilters={clearFilters}
+        showDateRange={true}
+        dateRange={dateRange}
+        onDateRangeChange={(from, to) => setDateRange({ from, to })}
       />
+
+      {paymentsLoading ? (
+        <PageSkeleton />
+      ) : payments.length === 0 ? (
+        <EmptyState
+          icon={<Wallet className="h-8 w-8 text-muted-foreground" />}
+          message="No collections recorded"
+          description="Record customer payments against bookings and invoices."
+          action={recordPaymentAction}
+        />
+      ) : (
+        <DataTable
+          columns={paymentColumns}
+          data={payments}
+          pagination={pagination || undefined}
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }

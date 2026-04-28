@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -18,6 +19,9 @@ import {
   X,
   CheckCircle,
 } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { toast } from 'sonner';
 
 interface VendorOption {
   id: string;
@@ -45,6 +49,15 @@ interface Pagination {
   limit: number;
   total: number;
   totalPages: number;
+}
+
+interface NotesResponse {
+  data: DebitCreditNote[];
+  pagination: Pagination;
+}
+
+interface VendorsResponse {
+  data: VendorOption[];
 }
 
 const columns: ColumnDef<DebitCreditNote, unknown>[] = [
@@ -107,15 +120,11 @@ const columns: ColumnDef<DebitCreditNote, unknown>[] = [
 
 export default function DebitCreditNotesPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [notes, setNotes] = useState<DebitCreditNote[]>([]);
-  const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, totalPages: 0 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
+  const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
-  const [vendors, setVendors] = useState<VendorOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [approving, setApproving] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState('');
 
   const [form, setForm] = useState({
     type: 'DEBIT' as 'DEBIT' | 'CREDIT',
@@ -126,39 +135,17 @@ export default function DebitCreditNotesPage() {
     gstRupees: '',
   });
 
-  const loadNotes = useCallback(async (page = 1) => {
-    try {
-      setLoading(true);
-      const qs = new URLSearchParams({ page: String(page), limit: '20' });
-      if (projectId) qs.set('projectId', projectId);
-      const res = await fetch(`/api/procurement/debit-credit-notes?${qs}`);
-      if (!res.ok) throw new Error('Failed to load notes');
-      const json = await res.json();
-      setNotes(json.data);
-      setPagination(json.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
+  const notesQs = new URLSearchParams({ page: String(page), limit: '20' });
+  if (projectId) notesQs.set('projectId', projectId);
+  const notesUrl = `/api/procurement/debit-credit-notes?${notesQs}`;
+  const { data: notesResponse, isLoading: loading, mutate } = useSWRFetch<NotesResponse>(notesUrl);
+  const notes = notesResponse?.data ?? [];
+  const pagination = notesResponse?.pagination ?? { page: 1, limit: 20, total: 0, totalPages: 0 };
 
-  const loadVendors = useCallback(async () => {
-    try {
-      const res = await fetch('/api/procurement/vendors?limit=100');
-      if (!res.ok) return;
-      const json = await res.json();
-      setVendors(json.data || []);
-    } catch { /* ignore */ }
-  }, []);
-
-  useEffect(() => { loadNotes(); }, [loadNotes]);
-
-  useEffect(() => {
-    if (showForm && vendors.length === 0) {
-      loadVendors();
-    }
-  }, [showForm, vendors.length, loadVendors]);
+  const { data: vendorsResponse } = useSWRFetch<VendorsResponse>(
+    showForm ? '/api/procurement/vendors?limit=100' : null
+  );
+  const vendors = vendorsResponse?.data ?? [];
 
   const handleSubmit = async () => {
     if (!form.vendorId || !form.reason || !form.amountRupees) return;
@@ -181,11 +168,13 @@ export default function DebitCreditNotesPage() {
         const errJson = await res.json();
         throw new Error(errJson.error || 'Failed to create note');
       }
+      toast.success('Debit/credit note created');
       setShowForm(false);
       setForm({ type: 'DEBIT', vendorId: '', invoiceId: '', reason: '', amountRupees: '', gstRupees: '' });
-      await loadNotes();
+      await mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save');
+      toast.error('Failed to create note');
+      setMutationError(err instanceof Error ? err.message : 'Failed to save');
     } finally {
       setSaving(false);
     }
@@ -203,9 +192,11 @@ export default function DebitCreditNotesPage() {
         const errJson = await res.json();
         throw new Error(errJson.error || 'Failed to approve');
       }
-      await loadNotes(pagination.page);
+      toast.success('Note approved');
+      await mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve');
+      toast.error('Failed to approve note');
+      setMutationError(err instanceof Error ? err.message : 'Failed to approve');
     } finally {
       setApproving(null);
     }
@@ -234,6 +225,18 @@ export default function DebitCreditNotesPage() {
     },
   ];
 
+  const exportColumns = [
+    { header: 'Note #', accessor: 'noteNumber' },
+    { header: 'Type', accessor: 'type' },
+    { header: 'Vendor', accessor: (r: DebitCreditNote) => r.vendor.companyName || r.vendor.name },
+    { header: 'Reason', accessor: 'reason' },
+    { header: 'Amount', accessor: 'amount', format: 'currency' },
+    { header: 'GST', accessor: 'gstAmount', format: 'currency' },
+    { header: 'Total', accessor: 'totalAmount', format: 'currency' },
+    { header: 'Status', accessor: 'status' },
+    { header: 'Date', accessor: 'createdAt', format: 'date' },
+  ] satisfies ExportColumn<DebitCreditNote>[];
+
   if (loading && notes.length === 0) {
     return (
       <div className="p-6 space-y-6">
@@ -249,17 +252,20 @@ export default function DebitCreditNotesPage() {
         title="Debit / Credit Notes"
         description="Issue debit or credit notes against vendors"
         action={
-          <Button onClick={() => setShowForm(!showForm)}>
-            {showForm ? <X className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
-            {showForm ? 'Cancel' : 'New Note'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={notes} columns={exportColumns} filename="debit-credit-notes" />
+            <Button onClick={() => setShowForm(!showForm)}>
+              {showForm ? <X className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
+              {showForm ? 'Cancel' : 'New Note'}
+            </Button>
+          </div>
         }
       />
 
-      {error && (
+      {mutationError && (
         <div className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-950 dark:border-red-800 p-4 text-sm text-red-700 dark:text-red-300">
-          {error}
-          <Button variant="ghost" size="sm" className="ml-2" onClick={() => setError('')}>Dismiss</Button>
+          {mutationError}
+          <Button variant="ghost" size="sm" className="ml-2" onClick={() => setMutationError('')}>Dismiss</Button>
         </div>
       )}
 
@@ -374,7 +380,7 @@ export default function DebitCreditNotesPage() {
           searchKey="noteNumber"
           searchPlaceholder="Search by note number…"
           pagination={pagination}
-          onPageChange={(p) => loadNotes(p)}
+          onPageChange={(p) => setPage(p)}
           loading={loading}
         />
       )}

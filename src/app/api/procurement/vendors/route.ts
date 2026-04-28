@@ -1,6 +1,23 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+
+const createVendorSchema = z.object({
+  name: z.string().min(1, 'Vendor name is required'),
+  category: z.enum(['CIVIL', 'ELECTRICAL', 'PLUMBING', 'PAINTING', 'FLOORING', 'ELEVATOR', 'HVAC', 'SECURITY', 'LANDSCAPING', 'INTERIORS']),
+  phone: z.string().min(1, 'Phone is required'),
+  orgId: z.string().min(1, 'Org ID is required'),
+  companyName: z.string().optional().nullable(),
+  email: z.string().email().optional().nullable(),
+  gstin: z.string().optional().nullable(),
+  pan: z.string().optional().nullable(),
+  address: z.string().optional().nullable(),
+  bankName: z.string().optional().nullable(),
+  bankAccount: z.string().optional().nullable(),
+  ifsc: z.string().optional().nullable(),
+  isActive: z.boolean().optional(),
+});
 
 export async function GET(request: NextRequest) {
   try {
@@ -37,10 +54,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.name || !body.category || !body.phone || !body.orgId) {
-      return apiError('name, category, phone and orgId are required');
+    const parsed = createVendorSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError('Validation failed', 400, parsed.error.flatten().fieldErrors);
     }
-    const vendor = await prisma.vendor.create({ data: body });
+    const vendor = await prisma.vendor.create({ data: parsed.data });
     return apiSuccess(vendor, 201);
   } catch (error) { return apiServerError(error); }
 }

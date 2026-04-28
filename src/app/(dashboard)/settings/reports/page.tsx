@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus, CalendarClock, X, Trash2, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 
 interface ScheduledReport {
   id: string;
@@ -46,37 +48,17 @@ function formatDateTime(iso: string | null): string {
 }
 
 export default function ScheduledReportsPage() {
-  const [reports, setReports] = useState<ScheduledReport[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Form state
   const [formName, setFormName] = useState('');
   const [formType, setFormType] = useState(REPORT_TYPES[0]);
   const [formFrequency, setFormFrequency] = useState<string>(FREQUENCIES[0]);
   const [formRecipients, setFormRecipients] = useState('');
   const [formProjectId, setFormProjectId] = useState('');
 
-  const fetchReports = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch('/api/reports/schedule');
-      if (!res.ok) throw new Error('Failed to load scheduled reports');
-      const json = await res.json();
-      setReports(json.data ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchReports();
-  }, [fetchReports]);
+  const { data: response, isLoading: loading, error: fetchError, mutate } = useSWRFetch<{ data: ScheduledReport[] }>('/api/reports/schedule');
+  const reports = response?.data ?? [];
 
   async function handleCreate() {
     const emails = formRecipients
@@ -103,11 +85,12 @@ export default function ScheduledReportsPage() {
         const json = await res.json();
         throw new Error(json.error || 'Failed to create');
       }
+      toast.success('Scheduled report created');
       setShowForm(false);
       resetForm();
-      fetchReports();
+      mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
+      toast.error(err instanceof Error ? err.message : 'Failed to create scheduled report');
     } finally {
       setSaving(false);
     }
@@ -115,29 +98,31 @@ export default function ScheduledReportsPage() {
 
   async function toggleActive(id: string, isActive: boolean) {
     try {
-      await fetch('/api/reports/schedule', {
+      const res = await fetch('/api/reports/schedule', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, isActive: !isActive }),
       });
-      setReports((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, isActive: !isActive } : r)),
-      );
+      if (!res.ok) throw new Error('Failed to update');
+      toast.success(`Report ${isActive ? 'paused' : 'activated'}`);
+      mutate();
     } catch {
-      // toast error in production
+      toast.error('Failed to toggle report status');
     }
   }
 
   async function handleDelete(id: string) {
     try {
-      await fetch('/api/reports/schedule', {
+      const res = await fetch('/api/reports/schedule', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, isActive: false }),
       });
-      setReports((prev) => prev.filter((r) => r.id !== id));
+      if (!res.ok) throw new Error('Failed to delete');
+      toast.success('Report deleted');
+      mutate();
     } catch {
-      // toast error in production
+      toast.error('Failed to delete report');
     }
   }
 
@@ -151,13 +136,13 @@ export default function ScheduledReportsPage() {
 
   if (loading) return <PageSkeleton />;
 
-  if (error) {
+  if (fetchError) {
     return (
       <div className="p-6 space-y-6">
         <PageHeader title="Scheduled Reports" description="Automate recurring report delivery" />
         <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30 p-4 flex items-center gap-3">
           <AlertTriangle className="h-5 w-5 text-red-600" />
-          <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
+          <p className="text-sm text-red-700 dark:text-red-400">{fetchError.message}</p>
         </div>
       </div>
     );

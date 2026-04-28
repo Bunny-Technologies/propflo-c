@@ -11,6 +11,7 @@ import { formatINR } from '@/utils/format-currency';
 import { formatIST } from '@/utils/format-date';
 import { Receipt, AlertTriangle, RefreshCw, ArrowLeft, Download } from 'lucide-react';
 import Link from 'next/link';
+import { PDFInvoiceButton, type InvoicePDFData } from '@/components/shared/pdf-invoice';
 
 interface LineItem {
   id: string;
@@ -117,9 +118,25 @@ export default function InvoiceDetailPage() {
           action={
             <div className="flex gap-2">
               <StatusBadge status={invoice.status} />
-              <Button variant="outline" size="sm" onClick={() => console.log('Download PDF', invoice.id)}>
-                <Download className="mr-2 h-4 w-4" />Download PDF
-              </Button>
+              <PDFInvoiceButton data={{
+                invoiceNumber: invoice.invoiceNumber,
+                invoiceDate: formatIST(invoice.createdAt),
+                dueDate: formatIST(invoice.dueDate),
+                from: { name: 'The Phoenix Malls Limited', address: '462, Senapati Bapat Marg, Lower Parel, Mumbai 400013', gstin: '27AABCP4200A1Z5', pan: 'AABCP4200A' },
+                to: { name: invoice.tenant.companyName, address: '', gstin: invoice.tenant.gstin || '', contactPerson: invoice.tenant.contactPerson || '' },
+                lineItems: invoice.lineItems.map((li) => ({
+                  description: li.description, quantity: 1, unit: 'month',
+                  rate: Number(li.amount), amount: Number(li.amount),
+                  gstRate: li.gstRate ?? undefined, gstAmount: Number(li.gstAmount),
+                })),
+                subtotal: Number(invoice.subtotal),
+                gstAmount: Number(invoice.totalGst),
+                tdsAmount: Number(invoice.tdsDeducted),
+                totalAmount: Number(invoice.netPayable),
+                paidAmount: Number(invoice.paidAmount),
+                balanceDue: Number(invoice.netPayable) - Number(invoice.paidAmount),
+                bankDetails: { name: 'HDFC Bank', account: '50200012345678', ifsc: 'HDFC0000123', branch: 'Lower Parel, Mumbai' },
+              } satisfies InvoicePDFData} />
             </div>
           }
         />

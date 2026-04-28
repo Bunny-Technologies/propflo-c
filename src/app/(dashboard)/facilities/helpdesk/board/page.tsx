@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -97,7 +98,9 @@ export default function HelpdeskBoardPage() {
         await fetchTickets();
         throw new Error('Failed to update ticket');
       }
+      toast.success('Ticket status updated');
     } catch {
+      toast.error('Failed to update ticket status');
       await fetchTickets();
     }
   };

@@ -1,12 +1,27 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { EmptyState } from '@/components/shared/empty-state';
 import { Button } from '@/components/ui/button';
 import { formatINR } from '@/utils/format-currency';
-import { Plus, FileStack, X, AlertTriangle } from 'lucide-react';
+import { Plus, FileStack, AlertTriangle } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { CreateDialog } from '@/components/shared/create-dialog';
+
+const rateContractExportColumns = [
+  { header: 'Vendor', accessor: (r) => r.vendor.name },
+  { header: 'Company', accessor: (r) => r.vendor.companyName ?? '' },
+  { header: 'Material', accessor: 'materialName' },
+  { header: 'Agreed Rate', accessor: 'agreedRate', format: 'currency' },
+  { header: 'Valid From', accessor: 'validFrom', format: 'date' },
+  { header: 'Valid To', accessor: 'validTo', format: 'date' },
+  { header: 'Terms', accessor: (r) => r.terms ?? '' },
+  { header: 'Status', accessor: 'status' },
+] satisfies ExportColumn<RateContractItem>[];
 
 interface RateContractItem {
   id: string;
@@ -20,90 +35,84 @@ interface RateContractItem {
   vendor: { id: string; name: string; companyName: string | null };
 }
 
+interface VendorOption {
+  id: string;
+  name: string;
+  companyName?: string | null;
+}
+
+interface VendorsResponse {
+  data?: VendorOption[];
+}
+
 function daysUntilExpiry(validTo: string): number {
   const ms = new Date(validTo).getTime() - Date.now();
   return Math.ceil(ms / (24 * 60 * 60 * 1000));
 }
 
 export default function RateContractsPage() {
-  const [contracts, setContracts] = useState<RateContractItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
 
-  const [form, setForm] = useState({
-    vendorId: '',
-    materialName: '',
-    agreedRate: '',
-    validFrom: '',
-    validTo: '',
-    terms: '',
-  });
+  const contractsParams = new URLSearchParams();
+  if (statusFilter) contractsParams.set('status', statusFilter);
+  const contractsUrl = `/api/procurement/rate-contracts?${contractsParams.toString()}`;
+  const { data: contractsResponse, isLoading: loading, mutate: mutateContracts } = useSWRFetch<RateContractItem[]>(contractsUrl);
+  const contracts = contractsResponse ?? [];
 
-  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const { data: vendorsResponse } = useSWRFetch<VendorOption[] | VendorsResponse>('/api/procurement/vendors?limit=200');
+  const vendors: VendorOption[] = vendorsResponse
+    ? (Array.isArray(vendorsResponse)
+        ? vendorsResponse
+        : ((vendorsResponse as VendorsResponse).data ?? []))
+    : [];
 
-  const fetchContracts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (statusFilter) params.set('status', statusFilter);
-      const res = await fetch(`/api/procurement/rate-contracts?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setContracts(Array.isArray(data) ? data : []);
-      }
-    } catch {
-      // network error
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter]);
+  const vendorOptions = vendors.map((v) => ({
+    value: v.id,
+    label: v.companyName ? `${v.companyName} (${v.name})` : v.name,
+  }));
 
-  const fetchVendors = useCallback(async () => {
-    try {
-      const res = await fetch('/api/procurement/vendors');
-      if (res.ok) {
-        const data = await res.json();
-        const list = Array.isArray(data) ? data : data.data ?? [];
-        setVendors(list.map((v: { id: string; name: string }) => ({ id: v.id, name: v.name })));
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  useEffect(() => { fetchContracts(); }, [fetchContracts]);
-  useEffect(() => { fetchVendors(); }, [fetchVendors]);
-
-  async function handleCreate() {
-    if (!form.vendorId || !form.materialName || !form.agreedRate || !form.validFrom || !form.validTo) return;
-    setSaving(true);
-    try {
-      const rateInPaise = Math.round(parseFloat(form.agreedRate) * 100);
-      const res = await fetch('/api/procurement/rate-contracts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          vendorId: form.vendorId,
-          materialName: form.materialName,
-          agreedRate: rateInPaise,
-          validFrom: form.validFrom,
-          validTo: form.validTo,
-          terms: form.terms || undefined,
-        }),
-      });
-      if (res.ok) {
-        setForm({ vendorId: '', materialName: '', agreedRate: '', validFrom: '', validTo: '', terms: '' });
-        setShowForm(false);
-        await fetchContracts();
-      }
-    } catch {
-      // ignore
-    } finally {
-      setSaving(false);
-    }
-  }
+  const createContractAction = (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />New Contract</Button>}
+      title="New Rate Contract"
+      description="Lock in a vendor rate for a material over a validity period"
+      submitLabel="Create contract"
+      successMessage="Rate contract created"
+      endpoint="/api/procurement/rate-contracts"
+      onSuccess={() => mutateContracts()}
+      size="lg"
+      fields={[
+        {
+          name: 'vendorId',
+          label: 'Vendor',
+          type: 'select',
+          required: true,
+          options: vendorOptions,
+          placeholder: vendorOptions.length === 0 ? 'No vendors available — add one first' : 'Select vendor…',
+          span: 2,
+        },
+        { name: 'materialName', label: 'Material Name', type: 'text', required: true, placeholder: 'e.g. OPC 53 Grade Cement', span: 2 },
+        { name: 'agreedRate', label: 'Agreed Rate (₹)', type: 'currency', required: true, placeholder: '350.00', helperText: 'Per unit, in rupees' },
+        { name: 'validFrom', label: 'Valid From', type: 'date', required: true },
+        { name: 'validTo', label: 'Valid To', type: 'date', required: true },
+        { name: 'terms', label: 'Terms', type: 'textarea', span: 2, placeholder: 'Optional terms and conditions' },
+      ]}
+      validate={(form) => {
+        if (form.validFrom && form.validTo && new Date(form.validTo) < new Date(form.validFrom)) {
+          return 'Valid To must be on or after Valid From';
+        }
+        return null;
+      }}
+      buildPayload={(form) => ({
+        vendorId: form.vendorId,
+        materialName: form.materialName,
+        agreedRate: Math.round(parseFloat(form.agreedRate || '0') * 100),
+        validFrom: form.validFrom,
+        validTo: form.validTo,
+        terms: form.terms || null,
+      })}
+    />
+  );
 
   return (
     <div className="p-6 space-y-6">
@@ -111,88 +120,12 @@ export default function RateContractsPage() {
         title="Rate Contracts"
         description="Manage negotiated rate contracts with vendors"
         action={
-          <Button onClick={() => setShowForm(!showForm)}>
-            {showForm ? <X className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
-            {showForm ? 'Cancel' : 'New Contract'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={contracts} columns={rateContractExportColumns} filename="rate-contracts" />
+            {createContractAction}
+          </div>
         }
       />
-
-      {showForm && (
-        <div className="rounded-lg border bg-card p-4 space-y-4">
-          <h3 className="font-medium">New Rate Contract</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Vendor</label>
-              <select
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.vendorId}
-                onChange={(e) => setForm((f) => ({ ...f, vendorId: e.target.value }))}
-              >
-                <option value="">Select vendor...</option>
-                {vendors.map((v) => (
-                  <option key={v.id} value={v.id}>{v.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Material Name</label>
-              <input
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.materialName}
-                onChange={(e) => setForm((f) => ({ ...f, materialName: e.target.value }))}
-                placeholder="e.g. OPC 53 Grade Cement"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Agreed Rate (INR)</label>
-              <input
-                type="number"
-                step="0.01"
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.agreedRate}
-                onChange={(e) => setForm((f) => ({ ...f, agreedRate: e.target.value }))}
-                placeholder="350.00"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Valid From</label>
-              <input
-                type="date"
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.validFrom}
-                onChange={(e) => setForm((f) => ({ ...f, validFrom: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Valid To</label>
-              <input
-                type="date"
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.validTo}
-                onChange={(e) => setForm((f) => ({ ...f, validTo: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Terms</label>
-              <input
-                className="w-full rounded-md border px-3 py-2 text-sm bg-background"
-                value={form.terms}
-                onChange={(e) => setForm((f) => ({ ...f, terms: e.target.value }))}
-                placeholder="Optional terms..."
-              />
-            </div>
-          </div>
-          <div className="flex justify-end">
-            <Button
-              onClick={handleCreate}
-              disabled={saving || !form.vendorId || !form.materialName || !form.agreedRate || !form.validFrom || !form.validTo}
-            >
-              {saving ? 'Creating...' : 'Create Contract'}
-            </Button>
-          </div>
-        </div>
-      )}
 
       <div className="flex items-center gap-2">
         <span className="text-sm font-medium">Filter:</span>
@@ -219,6 +152,7 @@ export default function RateContractsPage() {
           icon={<FileStack className="h-8 w-8 text-muted-foreground" />}
           message="No rate contracts"
           description="Create negotiated rate contracts to lock in pricing with vendors."
+          action={createContractAction}
         />
       ) : (
         <div className="rounded-lg border overflow-hidden">

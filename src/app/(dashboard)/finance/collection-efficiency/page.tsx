@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { formatINR } from '@/utils/format-currency';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 
 interface MonthlyData {
   month: string;
@@ -12,35 +13,29 @@ interface MonthlyData {
 
 interface ProjectOption { id: string; name: string; }
 
+interface ProjectsResponse { data: ProjectOption[]; }
+
+interface CollectionResponse {
+  monthly: MonthlyData[];
+  summary: { totalBilled: number; totalCollected: number; overallEfficiency: number };
+}
+
 export default function CollectionEfficiencyPage() {
-  const [monthly, setMonthly] = useState<MonthlyData[]>([]);
-  const [summary, setSummary] = useState({ totalBilled: 0, totalCollected: 0, overallEfficiency: 0 });
-  const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [projectId, setProjectId] = useState('');
-  const [loading, setLoading] = useState(true);
+
+  const { data: projectsResponse } = useSWRFetch<ProjectsResponse>('/api/sales/projects?limit=100');
+  const projects = projectsResponse?.data ?? [];
 
   useEffect(() => {
-    fetch('/api/sales/projects?limit=100').then((r) => r.json()).then((d) => {
-      const list = d.data || [];
-      setProjects(list);
-      if (list.length > 0 && !projectId) setProjectId(list[0].id);
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const loadData = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const r = await fetch(`/api/finance/collection-efficiency?projectId=${projectId}`);
-      const d = await r.json();
-      setMonthly(d.monthly || []);
-      setSummary(d.summary || { totalBilled: 0, totalCollected: 0, overallEfficiency: 0 });
-    } finally {
-      setLoading(false);
+    if (projects.length > 0 && !projectId) {
+      setProjectId(projects[0].id);
     }
-  }, [projectId]);
+  }, [projects, projectId]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  const effUrl = projectId ? `/api/finance/collection-efficiency?projectId=${projectId}` : null;
+  const { data: effResponse, isLoading: loading } = useSWRFetch<CollectionResponse>(effUrl);
+  const monthly = effResponse?.monthly ?? [];
+  const summary = effResponse?.summary ?? { totalBilled: 0, totalCollected: 0, overallEfficiency: 0 };
 
   return (
     <div className="space-y-6">

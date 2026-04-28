@@ -1,16 +1,20 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { EmptyState } from '@/components/shared/empty-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   KeyRound, Plus, Copy, Check, ShieldAlert, Ban,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X,
+  AlertTriangle, RefreshCw,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth-store';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 
 interface LicenseRow {
   id: string;
@@ -42,6 +46,7 @@ export default function AdminLicensesPage() {
   const [licenses, setLicenses] = useState<LicenseRow[]>([]);
   const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, totalPages: 0 });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const userRole = useAuthStore((s) => s.user?.role ?? null);
 
   const [showCreate, setShowCreate] = useState(false);
@@ -57,12 +62,15 @@ export default function AdminLicensesPage() {
 
   const fetchLicenses = useCallback(async (page: number) => {
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch(`/api/admin/licenses?page=${page}`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('Failed to fetch licenses');
       const json = await res.json();
       setLicenses(json.licenses);
       setPagination(json.pagination);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load licenses');
     } finally {
       setLoading(false);
     }
@@ -105,9 +113,11 @@ export default function AdminLicensesPage() {
       setCreateOrgId('');
       setCreatePlan('STARTER');
       setCreateExpiry('');
+      toast.success('License key created');
       fetchLicenses(1);
     } catch {
       setCreateError('Network error');
+      toast.error('Failed to create license key');
     } finally {
       setCreateSaving(false);
     }
@@ -115,8 +125,17 @@ export default function AdminLicensesPage() {
 
   const handleRevoke = async (id: string) => {
     if (!confirm('Revoke this license key?')) return;
-    const res = await fetch(`/api/admin/licenses/${id}`, { method: 'DELETE' });
-    if (res.ok) fetchLicenses(pagination.page);
+    try {
+      const res = await fetch(`/api/admin/licenses/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        toast.success('License key revoked');
+        fetchLicenses(pagination.page);
+      } else {
+        toast.error('Failed to revoke license key');
+      }
+    } catch {
+      toast.error('Failed to revoke license key');
+    }
   };
 
   const handleCopy = async (id: string, key: string) => {
@@ -140,6 +159,20 @@ export default function AdminLicensesPage() {
   }
 
   if (loading && licenses.length === 0) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="License Keys" description="Manage platform license keys for organizations" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load licenses"
+          description={error}
+          action={<Button variant="outline" onClick={() => fetchLicenses(1)}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -268,14 +301,14 @@ export default function AdminLicensesPage() {
                     </td>
                     <td className="px-4 py-3 text-center">
                       {lic.isActive && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-red-600 hover:text-red-700"
-                          onClick={() => handleRevoke(lic.id)}
-                        >
-                          <Ban className="h-3.5 w-3.5 mr-1" />Revoke
-                        </Button>
+                        <ConfirmDialog
+                          trigger={<Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700"><Ban className="h-3.5 w-3.5 mr-1" />Revoke</Button>}
+                          title="Revoke license key"
+                          description="This will permanently deactivate this license key. The organization will lose access."
+                          onConfirm={() => handleRevoke(lic.id)}
+                          confirmText="Revoke License"
+                          destructive
+                        />
                       )}
                     </td>
                   </tr>

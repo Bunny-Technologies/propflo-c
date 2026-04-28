@@ -1,17 +1,10 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { verifyToken } from '@/lib/auth-utils';
-import { apiSuccess, apiForbidden, apiUnauthorized, apiServerError } from '@/lib/api-error';
+import { apiSuccess, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (req, _ctx) => {
   try {
-    const token = request.cookies.get('neev-token')?.value;
-    if (!token) return apiUnauthorized();
-
-    const payload = await verifyToken(token);
-    if (payload.role !== 'SUPER_ADMIN') return apiForbidden();
-
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(req.url);
     const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
     const limit = 20;
     const search = searchParams.get('search') || '';
@@ -59,4 +52,4 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.ADMIN);

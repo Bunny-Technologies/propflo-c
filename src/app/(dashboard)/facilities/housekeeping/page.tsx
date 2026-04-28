@@ -1,7 +1,17 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
+import { useProjectStore } from '@/stores/project-store';
+import { PageHeader } from '@/components/shared/page-header';
+import { EmptyState } from '@/components/shared/empty-state';
+import { PageSkeleton } from '@/components/shared/loading-skeleton';
+import { Button } from '@/components/ui/button';
+import { CreateDialog } from '@/components/shared/create-dialog';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
 import { formatIST } from '@/utils/format-date';
+import { Plus, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
 
 interface Completion {
   id: string;
@@ -21,64 +31,39 @@ interface HousekeepingTask {
   completions: Completion[];
 }
 
-interface ProjectOption {
-  id: string;
-  name: string;
-}
+const FREQUENCY_OPTIONS = [
+  { value: 'DAILY', label: 'Daily' },
+  { value: 'TWICE_DAILY', label: 'Twice Daily' },
+  { value: 'WEEKLY', label: 'Weekly' },
+  { value: 'MONTHLY', label: 'Monthly' },
+];
+
+const SHIFT_OPTIONS = [
+  { value: 'MORNING', label: 'Morning' },
+  { value: 'EVENING', label: 'Evening' },
+];
 
 export default function HousekeepingPage() {
-  const [tasks, setTasks] = useState<HousekeepingTask[]>([]);
-  const [projects, setProjects] = useState<ProjectOption[]>([]);
-  const [projectId, setProjectId] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ area: '', taskName: '', frequency: 'DAILY', shift: '', assignedTo: '' });
-
+  const projectId = useProjectStore((s) => s.currentProjectId);
   const today = new Date().toISOString().split('T')[0];
 
-  useEffect(() => {
-    fetch('/api/sales/projects?limit=100')
-      .then((r) => r.json())
-      .then((d) => {
-        const list = d.data || [];
-        setProjects(list);
-        if (list.length > 0 && !projectId) setProjectId(list[0].id);
-      });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const loadTasks = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const r = await fetch(`/api/facilities/housekeeping?projectId=${projectId}&date=${today}&limit=100`);
-      const d = await r.json();
-      setTasks(d.data || []);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, today]);
-
-  useEffect(() => { loadTasks(); }, [loadTasks]);
+  const tasksUrl = projectId ? `/api/facilities/housekeeping?projectId=${projectId}&date=${today}&limit=100` : null;
+  const { data: tasksResponse, isLoading: loading, error, mutate } = useSWRFetch<{ data: HousekeepingTask[] }>(tasksUrl);
+  const tasks = tasksResponse?.data ?? [];
 
   const markCompletion = async (taskId: string, status: string) => {
-    await fetch(`/api/facilities/housekeeping/${taskId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date: today, status }),
-    });
-    loadTasks();
-  };
-
-  const addTask = async () => {
-    if (!form.area || !form.taskName) return;
-    await fetch('/api/facilities/housekeeping', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...form, projectId }),
-    });
-    setForm({ area: '', taskName: '', frequency: 'DAILY', shift: '', assignedTo: '' });
-    setShowAdd(false);
-    loadTasks();
+    try {
+      const res = await fetch(`/api/facilities/housekeeping/${taskId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: today, status }),
+      });
+      if (!res.ok) throw new Error('Failed to update');
+      toast.success(`Task marked as ${status.toLowerCase().replace('_', ' ')}`);
+      mutate();
+    } catch {
+      toast.error('Failed to update task status');
+    }
   };
 
   const grouped = tasks.reduce<Record<string, HousekeepingTask[]>>((acc, t) => {
@@ -89,19 +74,83 @@ export default function HousekeepingPage() {
   const completedCount = tasks.filter((t) => t.completions[0]?.status === 'COMPLETED').length;
   const compliance = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Housekeeping Checklist</h1>
-        <div className="flex gap-3">
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="rounded border px-3 py-2 text-sm">
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <button onClick={() => setShowAdd(!showAdd)} className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700">
-            Add Task
-          </button>
-        </div>
+  const housekeepingExportColumns: ExportColumn<HousekeepingTask>[] = [
+    { header: 'Area', accessor: 'area' },
+    { header: 'Task Name', accessor: 'taskName' },
+    { header: 'Frequency', accessor: 'frequency' },
+    { header: 'Shift', accessor: (r) => r.shift || '' },
+    { header: 'Assigned To', accessor: (r) => r.assignedTo || '' },
+    { header: 'Status', accessor: (r) => r.completions[0]?.status || 'PENDING' },
+  ];
+
+  const createTaskAction = projectId ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />Add Task</Button>}
+      title="Add Housekeeping Task"
+      description="Configure a recurring housekeeping task"
+      submitLabel="Create task"
+      successMessage="Housekeeping task added"
+      endpoint="/api/facilities/housekeeping"
+      onSuccess={() => mutate()}
+      fields={[
+        { name: 'area', label: 'Area', type: 'text', required: true, placeholder: 'e.g. Lobby, Tower A common areas' },
+        { name: 'taskName', label: 'Task Name', type: 'text', required: true, placeholder: 'e.g. Sweep and mop' },
+        { name: 'frequency', label: 'Frequency', type: 'select', required: true, options: FREQUENCY_OPTIONS, defaultValue: 'DAILY' },
+        { name: 'shift', label: 'Shift', type: 'select', options: SHIFT_OPTIONS, placeholder: 'Any shift' },
+        { name: 'assignedTo', label: 'Assigned To', type: 'text', placeholder: 'Staff name', span: 2 },
+      ]}
+      buildPayload={(form) => ({
+        projectId,
+        area: form.area,
+        taskName: form.taskName,
+        frequency: form.frequency,
+        shift: form.shift || null,
+        assignedTo: form.assignedTo || null,
+      })}
+    />
+  ) : null;
+
+  if (!projectId) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Housekeeping Checklist" description="Daily housekeeping tasks and compliance" />
+        <EmptyState
+          icon={<Sparkles className="h-8 w-8 text-muted-foreground" />}
+          message="No project selected"
+          description="Select a project from the top bar to view housekeeping tasks."
+        />
       </div>
+    );
+  }
+
+  if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Housekeeping Checklist" description="Daily housekeeping tasks and compliance" />
+        <EmptyState
+          icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
+          message="Failed to load housekeeping tasks"
+          description={error.message}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 space-y-6">
+      <PageHeader
+        title="Housekeeping Checklist"
+        description="Daily housekeeping tasks and compliance"
+        action={
+          <div className="flex items-center gap-2">
+            <ExportButton data={tasks} columns={housekeepingExportColumns} filename="housekeeping-tasks" />
+            {createTaskAction}
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="rounded-lg border bg-white p-4 dark:bg-gray-800">
@@ -121,35 +170,13 @@ export default function HousekeepingPage() {
         </div>
       </div>
 
-      {showAdd && (
-        <div className="rounded-lg border bg-white p-4 dark:bg-gray-800">
-          <h3 className="mb-3 font-semibold">Add Housekeeping Task</h3>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <input placeholder="Area" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <input placeholder="Task Name" value={form.taskName} onChange={(e) => setForm({ ...form, taskName: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-            <select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })} className="rounded border px-3 py-2 text-sm">
-              <option value="DAILY">Daily</option>
-              <option value="TWICE_DAILY">Twice Daily</option>
-              <option value="WEEKLY">Weekly</option>
-              <option value="MONTHLY">Monthly</option>
-            </select>
-            <select value={form.shift} onChange={(e) => setForm({ ...form, shift: e.target.value })} className="rounded border px-3 py-2 text-sm">
-              <option value="">Any Shift</option>
-              <option value="MORNING">Morning</option>
-              <option value="EVENING">Evening</option>
-            </select>
-            <input placeholder="Assigned To" value={form.assignedTo} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })} className="rounded border px-3 py-2 text-sm" />
-          </div>
-          <button onClick={addTask} className="mt-3 rounded bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700">Save</button>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="space-y-4">{[1, 2, 3].map((i) => <div key={i} className="h-32 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />)}</div>
-      ) : tasks.length === 0 ? (
-        <div className="rounded-lg border bg-white p-12 text-center dark:bg-gray-800">
-          <p className="text-gray-500">No housekeeping tasks configured. Click &quot;Add Task&quot; to get started.</p>
-        </div>
+      {tasks.length === 0 ? (
+        <EmptyState
+          icon={<Sparkles className="h-8 w-8 text-muted-foreground" />}
+          message="No housekeeping tasks configured"
+          description="Add recurring housekeeping tasks to track daily operations."
+          action={createTaskAction ?? undefined}
+        />
       ) : (
         Object.entries(grouped).map(([area, areaTasks]) => (
           <div key={area} className="rounded-lg border bg-white dark:bg-gray-800">

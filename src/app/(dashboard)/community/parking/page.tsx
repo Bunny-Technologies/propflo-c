@@ -1,14 +1,27 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
+import { CreateDialog } from '@/components/shared/create-dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useCurrentProject } from '@/hooks/use-current-project';
-import { Plus, Car, X } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { Plus, Car } from 'lucide-react';
+
+const vehicleExportColumns = [
+  { header: 'Number Plate', accessor: 'number' },
+  { header: 'Type', accessor: 'type' },
+  { header: 'Make', accessor: (r: SlotVehicle) => r.make || '' },
+  { header: 'Parking Slot', accessor: (r: SlotVehicle) => r.parkingSlot || '' },
+  { header: 'Resident', accessor: (r: SlotVehicle) => r.resident.name },
+  { header: 'Phone', accessor: (r: SlotVehicle) => r.resident.phone },
+  { header: 'Tower', accessor: (r: SlotVehicle) => r.resident.unit.tower.name },
+  { header: 'Unit', accessor: (r: SlotVehicle) => r.resident.unit.unitNumber },
+] satisfies ExportColumn<SlotVehicle>[];
 
 interface SlotVehicle {
   id: string;
@@ -33,81 +46,65 @@ interface ParkingSlotData {
   vehicle: SlotVehicle | null;
 }
 
-interface VehicleFormState {
-  residentId: string;
-  type: 'TWO_WHEELER' | 'FOUR_WHEELER' | 'EV';
-  numberPlate: string;
-  make: string;
-  model: string;
-  slotNumber: string;
+interface ResidentOption {
+  id: string;
+  name: string;
+  unit?: { unitNumber: string; tower?: { name: string } | null } | null;
 }
-
-const INITIAL_FORM: VehicleFormState = {
-  residentId: '',
-  type: 'FOUR_WHEELER',
-  numberPlate: '',
-  make: '',
-  model: '',
-  slotNumber: '',
-};
-
-const VEHICLE_TYPE_LABELS: Record<string, string> = {
-  TWO_WHEELER: '2W',
-  FOUR_WHEELER: '4W',
-  EV: 'EV',
-};
 
 export default function ParkingPage() {
   const { currentProject } = useCurrentProject();
-  const [slots, setSlots] = useState<ParkingSlotData[]>([]);
-  const [vehicles, setVehicles] = useState<SlotVehicle[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<VehicleFormState>(INITIAL_FORM);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    if (!currentProject?.id) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/community/parking?projectId=${currentProject.id}`);
-      const json = await res.json();
-      setSlots(json.slots ?? []);
-      setVehicles(json.vehicles ?? []);
-    } catch {
-      setError('Failed to load parking data');
-    } finally {
-      setLoading(false);
-    }
-  }, [currentProject?.id]);
+  const parkingUrl = currentProject?.id ? `/api/community/parking?projectId=${currentProject.id}` : null;
+  const { data: parkingResponse, isLoading: loading, error: fetchError, mutate } = useSWRFetch<{ slots: ParkingSlotData[]; vehicles: SlotVehicle[] }>(parkingUrl);
+  const slots = parkingResponse?.slots ?? [];
+  const vehicles = parkingResponse?.vehicles ?? [];
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const residentsUrl = currentProject?.id ? `/api/community/residents?projectId=${currentProject.id}&limit=500` : null;
+  const { data: residentsResponse } = useSWRFetch<{ data: ResidentOption[] }>(residentsUrl);
+  const residentOptions = (residentsResponse?.data ?? []).map((r) => ({
+    value: r.id,
+    label: r.unit
+      ? `${r.name} – ${r.unit.tower?.name ? r.unit.tower.name + ' ' : ''}${r.unit.unitNumber}`
+      : r.name,
+  }));
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentProject?.id) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const res = await fetch('/api/community/parking', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, projectId: currentProject.id }),
-      });
-      if (!res.ok) {
-        const json = await res.json();
-        throw new Error(json.error || 'Failed to register vehicle');
-      }
-      setForm(INITIAL_FORM);
-      setShowForm(false);
-      await fetchData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to register vehicle');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const availableSlotOptions = slots
+    .filter((s) => !s.isAllocated)
+    .map((s) => ({ value: s.slotNumber, label: `${s.slotNumber} (${s.type})` }));
+
+  const registerVehicleAction = currentProject?.id ? (
+    <CreateDialog
+      trigger={<Button><Plus className="mr-2 h-4 w-4" />Register Vehicle</Button>}
+      title="Register Vehicle"
+      description="Link a vehicle to a resident and optionally assign a parking slot"
+      submitLabel="Register vehicle"
+      successMessage="Vehicle registered successfully"
+      endpoint="/api/community/parking"
+      onSuccess={() => mutate()}
+      fields={[
+        { name: 'residentId', label: 'Resident', type: 'select', required: true, options: residentOptions, helperText: residentOptions.length === 0 ? 'No residents found for this project' : undefined },
+        { name: 'type', label: 'Vehicle Type', type: 'select', required: true, defaultValue: 'FOUR_WHEELER', options: [
+          { value: 'TWO_WHEELER', label: 'Two Wheeler' },
+          { value: 'FOUR_WHEELER', label: 'Four Wheeler' },
+          { value: 'EV', label: 'EV' },
+        ]},
+        { name: 'numberPlate', label: 'Number Plate', type: 'text', required: true, placeholder: 'TS 09 AB 1234' },
+        { name: 'make', label: 'Make', type: 'text', placeholder: 'e.g. Maruti, Honda' },
+        { name: 'model', label: 'Model', type: 'text', placeholder: 'e.g. Swift, City' },
+        { name: 'slotNumber', label: 'Assign Slot', type: 'select', options: availableSlotOptions, helperText: availableSlotOptions.length === 0 ? 'No free slots available' : 'Optional' },
+      ]}
+      buildPayload={(form) => ({
+        projectId: currentProject.id,
+        residentId: form.residentId,
+        type: form.type,
+        numberPlate: form.numberPlate.toUpperCase(),
+        make: form.make || null,
+        model: form.model || null,
+        slotNumber: form.slotNumber || null,
+      })}
+    />
+  ) : null;
 
   if (loading) return <PageSkeleton />;
 
@@ -120,19 +117,19 @@ export default function ParkingPage() {
         title="Vehicle & Parking"
         description="Manage parking slots and registered vehicles"
         action={
-          <Button onClick={() => setShowForm(!showForm)}>
-            {showForm ? <><X className="mr-2 h-4 w-4" />Cancel</> : <><Plus className="mr-2 h-4 w-4" />Register Vehicle</>}
-          </Button>
+          <div className="flex items-center gap-2">
+            <ExportButton data={vehicles} columns={vehicleExportColumns} filename="vehicles-parking" />
+            {registerVehicleAction}
+          </div>
         }
       />
 
-      {error && (
+      {fetchError && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-          {error}
+          {fetchError.message || 'Failed to load parking data'}
         </div>
       )}
 
-      {/* Stats row */}
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-xl border p-5">
           <p className="text-sm text-muted-foreground">Total Slots</p>
@@ -148,83 +145,6 @@ export default function ParkingPage() {
         </div>
       </div>
 
-      {/* Register vehicle form */}
-      {showForm && (
-        <form onSubmit={handleSubmit} className="rounded-xl border p-5 space-y-4">
-          <h3 className="text-lg font-medium">Register Vehicle</h3>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label className="block text-sm font-medium mb-1">Resident ID *</label>
-              <Input
-                value={form.residentId}
-                onChange={(e) => setForm({ ...form, residentId: e.target.value })}
-                placeholder="Enter resident ID"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Vehicle Type *</label>
-              <select
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                value={form.type}
-                onChange={(e) => setForm({ ...form, type: e.target.value as VehicleFormState['type'] })}
-              >
-                <option value="TWO_WHEELER">Two Wheeler</option>
-                <option value="FOUR_WHEELER">Four Wheeler</option>
-                <option value="EV">EV</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Number Plate *</label>
-              <Input
-                value={form.numberPlate}
-                onChange={(e) => setForm({ ...form, numberPlate: e.target.value.toUpperCase() })}
-                placeholder="TS 09 AB 1234"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Make</label>
-              <Input
-                value={form.make}
-                onChange={(e) => setForm({ ...form, make: e.target.value })}
-                placeholder="e.g. Maruti, Honda"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Model</label>
-              <Input
-                value={form.model}
-                onChange={(e) => setForm({ ...form, model: e.target.value })}
-                placeholder="e.g. Swift, City"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Assign Slot</label>
-              <select
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                value={form.slotNumber}
-                onChange={(e) => setForm({ ...form, slotNumber: e.target.value })}
-              >
-                <option value="">-- No slot --</option>
-                {slots.filter((s) => !s.isAllocated).map((s) => (
-                  <option key={s.id} value={s.slotNumber}>
-                    {s.slotNumber} ({s.type})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Registering...' : 'Register Vehicle'}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {/* Parking Slot Grid */}
       {slots.length > 0 && (
         <div>
           <h3 className="text-lg font-medium mb-3">Parking Slot Map</h3>
@@ -258,7 +178,6 @@ export default function ParkingPage() {
         </div>
       )}
 
-      {/* Vehicle List */}
       {vehicles.length > 0 ? (
         <div>
           <h3 className="text-lg font-medium mb-3">Registered Vehicles</h3>
@@ -303,6 +222,7 @@ export default function ParkingPage() {
             icon={<Car className="h-8 w-8 text-muted-foreground" />}
             message="No vehicles or parking slots"
             description="Register vehicles and set up parking slots for your community."
+            action={registerVehicleAction ?? undefined}
           />
         )
       )}

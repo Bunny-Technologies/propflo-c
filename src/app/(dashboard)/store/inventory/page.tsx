@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
@@ -14,6 +14,21 @@ import {
   ShoppingCart,
   BarChart3,
 } from 'lucide-react';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+
+const inventoryExportColumns = [
+  { header: 'Material', accessor: 'materialName' },
+  { header: 'Unit', accessor: 'unit' },
+  { header: 'Current Stock', accessor: 'currentStock', format: 'number' },
+  { header: 'BOQ Quantity', accessor: 'boqQuantity', format: 'number' },
+  { header: 'Issued (30d)', accessor: 'totalIssued30d', format: 'number' },
+  { header: 'Daily Usage', accessor: 'dailyConsumptionRate', format: 'number' },
+  { header: 'Days Remaining', accessor: (r) => r.daysRemaining ?? 'N/A' },
+  { header: 'Predicted Need (30d)', accessor: 'predictedNeed30d', format: 'number' },
+  { header: 'Recommended Order Qty', accessor: 'recommendedOrderQty', format: 'number' },
+  { header: 'Alert', accessor: (r) => r.alert ?? '' },
+] satisfies ExportColumn<ForecastItem>[];
 
 interface ForecastItem {
   materialName: string;
@@ -30,31 +45,10 @@ interface ForecastItem {
 
 export default function InventoryPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [forecast, setForecast] = useState<ForecastItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchForecast = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/store/forecast?projectId=${projectId}`
-      );
-      if (!res.ok) throw new Error('Failed to fetch forecast data');
-      const json = await res.json();
-      setForecast(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    fetchForecast();
-  }, [fetchForecast]);
+  const url = projectId ? `/api/store/forecast?projectId=${projectId}` : null;
+  const { data: forecastData, isLoading: loading, error, mutate } = useSWRFetch<ForecastItem[]>(url);
+  const forecast = forecastData ?? [];
 
   if (!projectId) {
     return (
@@ -80,9 +74,9 @@ export default function InventoryPage() {
         <EmptyState
           icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
           message="Failed to load inventory"
-          description={error}
+          description={error?.message ?? 'Unknown error'}
           action={
-            <Button variant="outline" onClick={fetchForecast}>
+            <Button variant="outline" onClick={() => mutate()}>
               <RefreshCw className="mr-2 h-4 w-4" />
               Retry
             </Button>
@@ -108,6 +102,7 @@ export default function InventoryPage() {
       <PageHeader
         title="Inventory"
         description="View current stock levels and material availability"
+        action={<ExportButton data={forecast} columns={inventoryExportColumns} filename="inventory-forecast" />}
       />
 
       {forecast.length === 0 ? (

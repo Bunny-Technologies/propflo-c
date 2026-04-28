@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+import { resolveActorUserId } from '@/lib/request-user';
 
 export async function GET(request: NextRequest) {
   try {
@@ -10,9 +11,17 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '20');
 
+    const from = searchParams.get('from');
+    const to = searchParams.get('to');
     const where: Record<string, unknown> = {};
     if (projectId) where.projectId = projectId;
     if (towerName) where.towerName = towerName;
+    if (from || to) {
+      const dateFilter: Record<string, Date> = {};
+      if (from) dateFilter.gte = new Date(from);
+      if (to) dateFilter.lte = new Date(to + 'T23:59:59.999Z');
+      where.reportDate = dateFilter;
+    }
 
     const [data, total] = await prisma.$transaction([
       prisma.dailyProgressReport.findMany({
@@ -36,14 +45,16 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (!body.projectId || !body.reportDate || !body.createdById) {
-      return apiError('projectId, reportDate and createdById are required');
+    const createdById = await resolveActorUserId(request, body.createdById);
+    if (!body.projectId || !body.reportDate || !createdById) {
+      return apiError('projectId and reportDate are required (you must be signed in)');
     }
 
     const { entries, photos, ...dprData } = body;
     const dpr = await prisma.dailyProgressReport.create({
       data: {
         ...dprData,
+        createdById,
         reportDate: new Date(dprData.reportDate),
         entries: entries?.length ? { create: entries } : undefined,
         photos: photos?.length ? { create: photos } : undefined,

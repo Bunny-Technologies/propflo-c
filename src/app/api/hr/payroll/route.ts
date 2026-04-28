@@ -1,10 +1,10 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (req, _ctx) => {
   try {
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(req.url);
     const month = searchParams.get('month') ? Number(searchParams.get('month')) : null;
     const year = searchParams.get('year') ? Number(searchParams.get('year')) : null;
     const projectId = searchParams.get('projectId');
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.MANAGEMENT);
 
 function daysInMonth(month: number, year: number): number {
   return new Date(year, month, 0).getDate();
@@ -56,9 +56,9 @@ const PF_BASIC_CEILING = BigInt(1500000);
 const ESI_GROSS_CEILING = BigInt(2100000);
 const TDS_ANNUAL_EXEMPT = BigInt(500000_00);
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (req, _ctx) => {
   try {
-    const body = await request.json() as { month?: number; year?: number; projectId?: string };
+    const body = await req.json() as { month?: number; year?: number; projectId?: string };
     const { month, year, projectId } = body;
 
     if (!month || !year || !projectId) {
@@ -210,11 +210,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.MANAGEMENT);
 
-export async function PATCH(request: NextRequest) {
+export const PATCH = withAuth(async (req, _ctx) => {
   try {
-    const body = await request.json() as {
+    const body = await req.json() as {
       action: string;
       month?: number;
       year?: number;
@@ -264,4 +264,4 @@ export async function PATCH(request: NextRequest) {
   } catch (error) {
     return apiServerError(error);
   }
-}
+}, ROLE_GROUPS.MANAGEMENT);

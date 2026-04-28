@@ -1,10 +1,10 @@
-import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError, apiServerError } from '@/lib/api-error';
+import { withAuth, ROLE_GROUPS } from '@/lib/api-auth';
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (req, _ctx) => {
   try {
-    const { searchParams } = new URL(request.url);
+    const { searchParams } = new URL(req.url);
     const vendorId = searchParams.get('vendorId');
     const projectId = searchParams.get('projectId');
     const status = searchParams.get('status');
@@ -32,11 +32,11 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess({ data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (error) { return apiServerError(error); }
-}
+}, ROLE_GROUPS.FINANCE);
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (req, _ctx) => {
   try {
-    const body = await request.json();
+    const body = await req.json();
     if (!body.invoiceNumber || !body.vendorId || !body.projectId || !body.invoiceDate || !body.dueDate) {
       return apiError('invoiceNumber, vendorId, projectId, invoiceDate and dueDate are required');
     }
@@ -53,4 +53,4 @@ export async function POST(request: NextRequest) {
     });
     return apiSuccess(invoice, 201);
   } catch (error) { return apiServerError(error); }
-}
+}, ROLE_GROUPS.FINANCE);

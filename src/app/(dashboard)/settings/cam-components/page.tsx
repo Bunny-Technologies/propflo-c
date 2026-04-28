@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -9,6 +9,11 @@ import { Button } from '@/components/ui/button';
 import { useProjectStore } from '@/stores/project-store';
 import { formatINR } from '@/utils/format-currency';
 import { Plus, Settings2, AlertTriangle, RefreshCw, X, Pencil, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { ExportButton } from '@/components/shared/export-button';
+import type { ExportColumn } from '@/lib/export-utils';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
 
 interface CAMComponentRow {
   id: string;
@@ -43,14 +48,11 @@ export default function CAMComponentsPage() {
   const currentProject = useProjectStore((s) => s.currentProject);
   const projectId = currentProject?.id ?? null;
 
-  const [components, setComponents] = useState<CAMComponentRow[]>([]);
-  const [pagination, setPagination] = useState<Pagination | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [mutationError, setMutationError] = useState<string | null>(null);
 
   const [formName, setFormName] = useState('');
   const [formDescription, setFormDescription] = useState('');
@@ -59,6 +61,14 @@ export default function CAMComponentsPage() {
   const [formFixedAmount, setFormFixedAmount] = useState('');
   const [formRecoverable, setFormRecoverable] = useState(true);
   const [formVendorCategory, setFormVendorCategory] = useState('');
+
+  const url = projectId
+    ? `/api/settings/cam-components?${new URLSearchParams({ projectId, page: String(page), limit: '20' })}`
+    : null;
+  const { data: response, isLoading: loading, error: fetchError, mutate } = useSWRFetch<{ data: CAMComponentRow[]; pagination: Pagination }>(url);
+  const components = response?.data ?? [];
+  const pagination = response?.pagination ?? null;
+  const error = fetchError?.message || mutationError;
 
   const resetForm = () => {
     setFormName('');
@@ -72,29 +82,10 @@ export default function CAMComponentsPage() {
     setShowForm(false);
   };
 
-  const fetchComponents = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ projectId, page: String(page), limit: '20' });
-      const res = await fetch(`/api/settings/cam-components?${params}`);
-      if (!res.ok) throw new Error('Failed to fetch CAM components');
-      const json = await res.json();
-      setComponents(json.data);
-      setPagination(json.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, page]);
-
-  useEffect(() => { fetchComponents(); }, [fetchComponents]);
-
   const handleSubmit = async () => {
     if (!projectId || !formName || !formMonthlyCost) return;
     setSubmitting(true);
+    setMutationError(null);
     try {
       const costInPaise = Math.round(parseFloat(formMonthlyCost) * 100);
       const payload = {
@@ -108,21 +99,21 @@ export default function CAMComponentsPage() {
         vendorCategory: formVendorCategory || null,
       };
 
-      const url = editingId
+      const apiUrl = editingId
         ? `/api/settings/cam-components/${editingId}`
         : '/api/settings/cam-components';
       const method = editingId ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await fetch(apiUrl, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error('Failed to save component');
       resetForm();
-      fetchComponents();
+      mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Save failed');
+      setMutationError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setSubmitting(false);
     }
@@ -141,13 +132,14 @@ export default function CAMComponentsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Deactivate this CAM component?')) return;
     try {
       const res = await fetch(`/api/settings/cam-components/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Failed to delete');
-      fetchComponents();
+      toast.success('CAM component deactivated');
+      mutate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
+      toast.error('Failed to delete CAM component');
+      setMutationError(err instanceof Error ? err.message : 'Delete failed');
     }
   };
 
@@ -173,7 +165,7 @@ export default function CAMComponentsPage() {
           icon={<AlertTriangle className="h-8 w-8 text-red-500" />}
           message="Failed to load components"
           description={error}
-          action={<Button variant="outline" onClick={fetchComponents}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+          action={<Button variant="outline" onClick={() => { setMutationError(null); mutate(); }}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
         />
       </div>
     );
@@ -181,17 +173,30 @@ export default function CAMComponentsPage() {
 
   const totalMonthlyCost = components.reduce((s, c) => s + Number(c.monthlyCost), 0);
 
+  const exportColumns = [
+    { header: 'Name', accessor: 'name' },
+    { header: 'Description', accessor: (r: CAMComponentRow) => r.description || '' },
+    { header: 'Monthly Cost', accessor: 'monthlyCost', format: 'currency' },
+    { header: 'Annual Budget', accessor: 'annualBudget', format: 'currency' },
+    { header: 'Allocation', accessor: (r: CAMComponentRow) => ALLOCATION_LABELS[r.allocationMethod] || r.allocationMethod },
+    { header: 'Recoverable', accessor: (r: CAMComponentRow) => r.isRecoverable ? 'Yes' : 'No' },
+    { header: 'Status', accessor: (r: CAMComponentRow) => r.isActive ? 'Active' : 'Inactive' },
+  ] satisfies ExportColumn<CAMComponentRow>[];
+
   return (
     <div className="p-6 space-y-6">
       <PageHeader
         title="CAM Components"
         description="Configure common area maintenance cost components"
         action={
-          !showForm ? (
-            <Button onClick={() => setShowForm(true)}>
-              <Plus className="mr-2 h-4 w-4" />Add Component
-            </Button>
-          ) : undefined
+          <div className="flex items-center gap-2">
+            <ExportButton data={components} columns={exportColumns} filename="cam-components" />
+            {!showForm && (
+              <Button onClick={() => setShowForm(true)}>
+                <Plus className="mr-2 h-4 w-4" />Add Component
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -341,9 +346,14 @@ export default function CAMComponentsPage() {
                           <Button variant="ghost" size="sm" onClick={() => handleEdit(comp)}>
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleDelete(comp.id)}>
-                            <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                          </Button>
+                          <ConfirmDialog
+                            trigger={<Button variant="ghost" size="sm"><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>}
+                            title="Deactivate CAM component"
+                            description="This will deactivate the CAM component. Are you sure?"
+                            onConfirm={() => handleDelete(comp.id)}
+                            confirmText="Deactivate"
+                            destructive
+                          />
                         </div>
                       </td>
                     </tr>

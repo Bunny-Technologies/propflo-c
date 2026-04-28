@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useSWRFetch } from '@/hooks/use-swr-fetch';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageSkeleton } from '@/components/shared/loading-skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useProjectStore } from '@/stores/project-store';
-import { Plus, Vote, Lock, X, ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react';
+import { Plus, Vote, Lock, X, ChevronDown, ChevronUp, Eye, EyeOff, RefreshCw } from 'lucide-react';
 
 interface PollOption {
   id: string;
@@ -42,8 +44,6 @@ function isSecretAndOpen(poll: Poll): boolean {
 
 export default function PollsPage() {
   const projectId = useProjectStore((s) => s.currentProjectId);
-  const [polls, setPolls] = useState<Poll[]>([]);
-  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -54,24 +54,16 @@ export default function PollsPage() {
   const [endsAt, setEndsAt] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchPolls = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/community/polls?projectId=${projectId}`);
-      const json = await res.json();
-      setPolls(json.data ?? []);
-    } catch { /* empty */ } finally { setLoading(false); }
-  }, [projectId]);
-
-  useEffect(() => { fetchPolls(); }, [fetchPolls]);
+  const pollsUrl = projectId ? `/api/community/polls?projectId=${projectId}` : null;
+  const { data: pollsResponse, isLoading: loading, error, mutate } = useSWRFetch<{ data: Poll[] }>(pollsUrl);
+  const polls = pollsResponse?.data ?? [];
 
   const handleCreate = async () => {
     const validOptions = optionTexts.filter((t) => t.trim());
     if (!question.trim() || validOptions.length < 2) return;
     setSubmitting(true);
     try {
-      await fetch('/api/community/polls', {
+      const res = await fetch('/api/community/polls', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -84,10 +76,14 @@ export default function PollsPage() {
           options: validOptions,
         }),
       });
+      if (!res.ok) throw new Error('Failed to create poll');
+      toast.success('Poll created');
       setQuestion(''); setDescription(''); setOptionTexts(['', '']);
       setIsSecret(false); setEndsAt(''); setShowForm(false);
-      fetchPolls();
-    } catch { /* empty */ } finally { setSubmitting(false); }
+      mutate();
+    } catch {
+      toast.error('Failed to create poll');
+    } finally { setSubmitting(false); }
   };
 
   const addOption = () => setOptionTexts([...optionTexts, '']);
@@ -103,6 +99,20 @@ export default function PollsPage() {
 
   if (!projectId) return <div className="p-6"><EmptyState icon={<Vote className="h-8 w-8 text-muted-foreground" />} message="Select a project" description="Choose a project to view polls." /></div>;
   if (loading) return <PageSkeleton />;
+
+  if (error) {
+    return (
+      <div className="p-6 space-y-6">
+        <PageHeader title="Polls & Surveys" description="Create polls and surveys for community feedback" />
+        <EmptyState
+          icon={<Vote className="h-8 w-8 text-muted-foreground" />}
+          message="Failed to load polls"
+          description={error.message}
+          action={<Button variant="outline" onClick={() => mutate()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
