@@ -30,15 +30,19 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# env — real credentials stay local; template is committed for rebuild docs
+.env
+.env.local
+.env.development
+.env.production
+.env.*.local
+!.env.example
 
 # vercel
 .vercel
 
-# typescript
+# typescript (incremental cache is machine-local; next-env.d.ts is committed for IDE/CI)
 *.tsbuildinfo
-next-env.d.ts
 
 /src/generated/prisma
 
